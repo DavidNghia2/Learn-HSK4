@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="HSK 3.0" />
   <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <title>HSK MASTER 3.0 — Học 2.000 từ vựng HSK 1–4 chuẩn 2025</title>
@@ -66,10 +67,60 @@
     html.dark body { background-color: #000000; }
     .font-hanzi { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 
-    /* Samsung S22+ safe-area insets (punch-hole camera & Android gesture bar) */
-    .safe-top { padding-top: max(0.65rem, env(safe-area-inset-top)); }
-    .safe-bottom { padding-bottom: max(0.45rem, env(safe-area-inset-bottom)); }
-    .thumb-bar-offset { bottom: var(--mobile-nav-h, calc(3.35rem + max(0.45rem, env(safe-area-inset-bottom)))); }
+    /* Safe-area insets for iPhone XS -> 16 Pro Max (Notch / Dynamic Island / Home Indicator) & Samsung S22+ */
+    :root {
+      --mobile-nav-h: calc(3.1rem + max(0.35rem, env(safe-area-inset-bottom)));
+      --thumb-bar-h: 3.5rem;
+    }
+    .safe-top { padding-top: max(0.45rem, env(safe-area-inset-top)); }
+    .safe-bottom { padding-bottom: max(0.35rem, env(safe-area-inset-bottom)); }
+    .thumb-bar-offset { bottom: var(--mobile-nav-h); }
+    @media (max-width: 1023px) {
+      .safe-x {
+        padding-left: max(0.75rem, env(safe-area-inset-left));
+        padding-right: max(0.75rem, env(safe-area-inset-right));
+      }
+      .safe-nav-x {
+        padding-left: max(0.375rem, env(safe-area-inset-left));
+        padding-right: max(0.375rem, env(safe-area-inset-right));
+      }
+      .mobile-main-clearance {
+        padding-bottom: calc(var(--mobile-nav-h) + 0.75rem);
+      }
+      .learn-thumb-clearance {
+        padding-bottom: calc(var(--thumb-bar-h) + 0.5rem);
+      }
+      /* Prevent iOS Safari automatic page zoom when focusing inputs (< 16px) */
+      input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+      textarea,
+      select {
+        font-size: 16px !important;
+      }
+    }
+
+    /* Smooth horizontal swipe surface & directional card transitions */
+    .swipe-surface {
+      touch-action: pan-y;
+      overscroll-behavior-x: none;
+      -webkit-touch-callout: none;
+      will-change: transform;
+    }
+    @media (pointer: coarse), (max-width: 1023px) {
+      .swipe-surface {
+        user-select: none;
+        -webkit-user-select: none;
+      }
+    }
+    @keyframes cardEnterFromRight {
+      from { opacity: 0.45; transform: translate3d(32px, 0, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    @keyframes cardEnterFromLeft {
+      from { opacity: 0.45; transform: translate3d(-32px, 0, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    .animate-card-next { animation: cardEnterFromRight 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+    .animate-card-prev { animation: cardEnterFromLeft 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
 
     /* Hide scrollbar cleanly on mobile horizontal chip strips */
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -123,8 +174,8 @@
     #writing-canvas { cursor: crosshair; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 dark:bg-black dark:text-slate-100 transition-colors duration-200 min-h-screen">
-  <div id="app-shell" class="min-h-screen flex flex-col lg:flex-row">
+<body class="bg-slate-50 text-slate-800 dark:bg-black dark:text-slate-100 transition-colors duration-200 min-h-[100dvh]">
+  <div id="app-shell" class="min-h-[100dvh] flex flex-col lg:flex-row">
     <!-- Desktop Sidebar -->
     <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-30">
       <div class="p-5 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800">
@@ -156,21 +207,21 @@
       </div>
     </aside>
 
-    <!-- Mobile Top Header (Safe-Area + 1-Tap Audio Access for Samsung S22+) -->
-    <header class="lg:hidden sticky top-0 z-30 bg-white/95 dark:bg-black/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-3.5 pb-2.5 safe-top flex items-center justify-between gap-2">
+    <!-- Mobile Top Header (Safe-Area + 1-Tap Audio Access for iPhone XS->16 Pro Max & Samsung S22+) -->
+    <header class="lg:hidden sticky top-0 z-30 bg-white/95 dark:bg-black/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 safe-x pb-1.5 safe-top flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-500 flex items-center justify-center text-white font-hanzi font-bold text-base shadow-sm shrink-0">汉</div>
+        <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-500 flex items-center justify-center text-white font-hanzi font-bold text-sm shadow-sm shrink-0">汉</div>
         <div class="min-w-0">
-          <div class="font-extrabold text-sm text-slate-900 dark:text-white leading-tight truncate">HSK MASTER 3.0</div>
-          <div id="mobile-header-sub" class="text-[11px] text-teal-600 dark:text-teal-400 font-medium truncate">Sprint 38 ngày · 2.000 từ</div>
+          <div class="font-extrabold text-[13px] text-slate-900 dark:text-white leading-tight truncate">HSK MASTER 3.0</div>
+          <div id="mobile-header-sub" class="text-[10px] text-teal-600 dark:text-teal-400 font-medium leading-tight truncate">Sprint 38 ngày · 2.000 từ</div>
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" data-nav="audio" aria-label="Nghe rảnh tay" title="Nghe rảnh tay" class="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60 flex items-center justify-center">
+        <button type="button" data-nav="audio" aria-label="Nghe rảnh tay" title="Nghe rảnh tay" class="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60 flex items-center justify-center">
           <i data-lucide="headphones" class="w-4 h-4"></i>
         </button>
-        <div id="mobile-streak-pill" class="px-2.5 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center gap-1"></div>
-        <button type="button" data-action="toggle-theme" aria-label="Đổi giao diện sáng tối" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+        <div id="mobile-streak-pill" class="px-2 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold flex items-center gap-1"></div>
+        <button type="button" data-action="toggle-theme" aria-label="Đổi giao diện sáng tối" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
           <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
           <i data-lucide="sun" class="w-4 h-4 hidden dark:inline"></i>
         </button>
@@ -178,9 +229,9 @@
     </header>
 
     <!-- Main Content -->
-    <main class="flex-1 lg:pl-64 pb-28 lg:pb-10">
+    <main class="flex-1 lg:pl-64 mobile-main-clearance lg:pb-10">
       <!-- Speech warning banner (hidden unless offline & no zh voice) -->
-      <div id="speech-warning" class="hidden mx-3.5 lg:mx-8 mt-3 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-center justify-between gap-3">
+      <div id="speech-warning" class="hidden mx-3.5 lg:mx-8 mt-2.5 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-center justify-between gap-3">
         <div class="flex items-center gap-2">
           <i data-lucide="volume-x" class="w-4 h-4 shrink-0"></i>
           <span id="speech-warning-text">Chưa phát được giọng đọc trên máy. Hãy bật mạng để dùng Âm thanh Online HD hoặc kiểm tra loa điện thoại.</span>
@@ -188,11 +239,14 @@
         <button type="button" data-action="dismiss-speech-warning" class="text-amber-700 dark:text-amber-300 hover:underline font-semibold shrink-0">Ẩn</button>
       </div>
 
-      <div id="main-content" class="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-7 animate-fade"></div>
+      <div id="main-content" class="max-w-6xl mx-auto safe-x sm:px-6 lg:px-8 py-2.5 sm:py-7 animate-fade"></div>
     </main>
 
-    <!-- Mobile Bottom Navigation (5 ergonomic thumb-zone tabs) -->
-    <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-black/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 z-40 px-1.5 pt-1.5 safe-bottom grid grid-cols-5 gap-1"></nav>
+    <!-- Mobile One-Handed Slim Sticky Thumb-Zone Bar (Placed outside #main-content so transform animations never trap position:fixed on iOS Safari) -->
+    <div id="learn-thumb-bar" class="hidden lg:hidden fixed inset-x-0 thumb-bar-offset z-30 safe-x py-1.5 bg-white/95 dark:bg-black/95 backdrop-blur border-t border-slate-200/80 dark:border-slate-800"></div>
+
+    <!-- Mobile Bottom Navigation (5 ergonomic thumb-zone tabs, slim height) -->
+    <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-black/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 z-40 safe-nav-x pt-1 safe-bottom grid grid-cols-5 gap-1"></nav>
   </div>
 
   <!-- Reusable In-Page Modal (Bottom Sheet on Mobile S22+, Centered Dialog on Desktop) -->
@@ -211,8 +265,8 @@
     </div>
   </div>
 
-  <!-- Toast Container (Positioned cleanly below mobile header + safe-area on S22+) -->
-  <div id="toast-container" class="fixed top-[calc(4.1rem+env(safe-area-inset-top))] sm:top-4 left-3.5 right-3.5 sm:left-auto sm:right-4 z-[60] space-y-2 pointer-events-none sm:max-w-sm"></div>
+  <!-- Toast Container (Positioned cleanly below slim mobile header + safe-area on iPhone & S22+) -->
+  <div id="toast-container" class="fixed top-[calc(3.35rem+env(safe-area-inset-top))] sm:top-4 left-3.5 right-3.5 sm:left-auto sm:right-4 z-[60] space-y-2 pointer-events-none sm:max-w-sm"></div>
 
   <script>
   (function() {
@@ -932,7 +986,9 @@
     const sharedAudio = typeof Audio !== 'undefined' ? new Audio() : null;
     if (sharedAudio) {
       sharedAudio.preload = 'none';
+      sharedAudio.playsInline = true;
       sharedAudio.setAttribute('playsinline', '');
+      sharedAudio.setAttribute('webkit-playsinline', '');
     }
 
     const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
@@ -942,6 +998,7 @@
       audioUnlocked = true;
       document.removeEventListener('pointerdown', unlockMobileAudio);
       document.removeEventListener('touchstart', unlockMobileAudio);
+      document.removeEventListener('touchend', unlockMobileAudio);
     }
 
     function unlockMobileAudio(e) {
@@ -961,6 +1018,7 @@
           p.then(() => {
             document.removeEventListener('pointerdown', unlockMobileAudio);
             document.removeEventListener('touchstart', unlockMobileAudio);
+            document.removeEventListener('touchend', unlockMobileAudio);
             if (gen === activeAudioGen && sharedAudio.src === SILENT_WAV) {
               sharedAudio.pause();
               sharedAudio.currentTime = 0;
@@ -974,6 +1032,7 @@
           sharedAudio.volume = 1;
           document.removeEventListener('pointerdown', unlockMobileAudio);
           document.removeEventListener('touchstart', unlockMobileAudio);
+          document.removeEventListener('touchend', unlockMobileAudio);
         }
       } catch (err) {
         sharedAudio.volume = 1;
@@ -983,6 +1042,7 @@
 
     document.addEventListener('pointerdown', unlockMobileAudio, { passive: true });
     document.addEventListener('touchstart', unlockMobileAudio, { passive: true });
+    document.addEventListener('touchend', unlockMobileAudio, { passive: true });
 
     function hapticTap(ms = 12) {
       if (!state.settings || state.settings.haptics === false) return;
@@ -1481,6 +1541,27 @@
 
     let lastSwipeAt = 0;
 
+    // Learn card transient UI state (per-card Tap-to-Peek + accordion + directional slide)
+    let learnUiState = {
+      wordId: null,
+      peek: { pinyin: false, hanviet: false, meaning: false },
+      detailsOpen: false,
+      enterDir: null // 'next' | 'prev' | null
+    };
+
+    function syncMobileChromeHeights() {
+      const navEl = document.getElementById('mobile-bottom-nav');
+      if (navEl && navEl.offsetHeight > 0) {
+        document.documentElement.style.setProperty('--mobile-nav-h', navEl.offsetHeight + 'px');
+      }
+      const thumbEl = document.getElementById('learn-thumb-bar');
+      if (thumbEl && thumbEl.offsetHeight > 0) {
+        document.documentElement.style.setProperty('--thumb-bar-h', thumbEl.offsetHeight + 'px');
+      } else {
+        document.documentElement.style.setProperty('--thumb-bar-h', '0px');
+      }
+    }
+
     const DESKTOP_TABS = [
       { id: 'dashboard', label: 'Trang chủ', icon: 'layout-dashboard' },
       { id: 'learn', label: 'Học từ mới', icon: 'book-open' },
@@ -1547,11 +1628,11 @@
       mobileNav.innerHTML = MOBILE_TABS.map(t => {
         const active = t.match ? t.match.includes(currentView) : currentView === t.id;
         return `
-          <button type="button" data-nav="${t.id}" class="flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition ${
+          <button type="button" data-nav="${t.id}" class="flex flex-col items-center justify-center py-1 px-1 min-h-[42px] rounded-xl transition ${
             active ? 'text-teal-600 dark:text-teal-400 bg-teal-50/80 dark:bg-teal-950/50' : 'text-slate-500 dark:text-slate-400'
           }">
-            <i data-lucide="${t.icon}" class="w-5 h-5"></i>
-            <span class="text-[11px] font-semibold mt-0.5 leading-none whitespace-nowrap">${t.label}</span>
+            <i data-lucide="${t.icon}" class="w-[18px] h-[18px]"></i>
+            <span class="text-[10px] font-semibold mt-0.5 leading-none whitespace-nowrap">${t.label}</span>
           </button>
         `;
       }).join('');
@@ -1568,6 +1649,13 @@
         } catch (e) {}
       }
       currentView = view;
+      if (view !== 'learn') {
+        const tb = document.getElementById('learn-thumb-bar');
+        if (tb) {
+          tb.classList.add('hidden');
+          tb.innerHTML = '';
+        }
+      }
       destroyCharts();
       renderNavigation();
       const container = document.getElementById('main-content');
@@ -1588,6 +1676,7 @@
         default: renderDashboard(container);
       }
       refreshIcons();
+      syncMobileChromeHeights();
       if (scrollTop) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -1622,35 +1711,173 @@
       `;
     }
 
-    function attachHorizontalSwipe(elementId, { onSwipeLeft, onSwipeRight }) {
+    function attachHorizontalSwipe(elementId, {
+      onSwipeLeft,
+      onSwipeRight,
+      canSwipeLeft = () => true,
+      canSwipeRight = () => true,
+      leftHint = '',
+      rightHint = ''
+    }) {
       const target = document.getElementById(elementId);
       if (!target) return;
-      let startX = 0, startY = 0, tracking = false;
+      target.classList.add('swipe-surface');
+
+      const hintEl = target.querySelector('[data-swipe-badge]');
+      let startX = 0;
+      let startY = 0;
+      let lastX = 0;
+      let lastY = 0;
+      let startTime = 0;
+      let tracking = false;
+      let axisLocked = null; // null | 'x' | 'y'
+      let animatingOut = false;
+
+      const updateHint = (dx) => {
+        if (!hintEl) return;
+        if (dx <= -30 && canSwipeLeft() && leftHint) {
+          hintEl.textContent = leftHint;
+          hintEl.classList.remove('hidden');
+        } else if (dx >= 30 && canSwipeRight() && rightHint) {
+          hintEl.textContent = rightHint;
+          hintEl.classList.remove('hidden');
+        } else {
+          hintEl.classList.add('hidden');
+        }
+      };
+
+      const snapBack = () => {
+        updateHint(0);
+        target.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease';
+        target.style.transform = '';
+        target.style.opacity = '';
+        const clearTimer = setTimeout(() => {
+          if (!animatingOut && target) {
+            target.style.transition = '';
+          }
+        }, 210);
+        target._swipeSnapTimer = clearTimer;
+      };
+
       target.addEventListener('touchstart', (e) => {
-        if (!e.touches || e.touches.length !== 1) return;
-        const x = e.touches[0].clientX;
-        // Ignore Android/OneUI edge-back swipe zone (< 28px from screen edges)
-        if (x < 28 || x > window.innerWidth - 28) {
+        if (animatingOut || !e.touches || e.touches.length !== 1) return;
+        if (e.target && typeof e.target.closest === 'function' && e.target.closest('.overflow-x-auto')) {
           tracking = false;
           return;
         }
+        const x = e.touches[0].clientX;
+        // Respect iOS Safari & Android OneUI system edge-back gesture zones (< 24px from screen edges)
+        if (x < 24 || x > window.innerWidth - 24) {
+          tracking = false;
+          return;
+        }
+        if (target._swipeSnapTimer) {
+          clearTimeout(target._swipeSnapTimer);
+          target._swipeSnapTimer = null;
+        }
+        target.classList.remove('animate-card-next', 'animate-card-prev');
+        target.style.transition = 'none';
         startX = x;
+        lastX = x;
         startY = e.touches[0].clientY;
+        lastY = startY;
+        startTime = Date.now();
         tracking = true;
+        axisLocked = null;
       }, { passive: true });
+
+      target.addEventListener('touchmove', (e) => {
+        if (!tracking || animatingOut || !e.touches || e.touches.length !== 1) return;
+        const curX = e.touches[0].clientX;
+        const curY = e.touches[0].clientY;
+        const dx = curX - startX;
+        const dy = curY - startY;
+        lastX = curX;
+        lastY = curY;
+
+        if (!axisLocked) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (Math.abs(dy) > Math.abs(dx) * 1.1) {
+            // Lock to vertical scroll immediately with zero interference
+            axisLocked = 'y';
+            tracking = false;
+            target.style.transition = '';
+            target.style.transform = '';
+            target.style.opacity = '';
+            updateHint(0);
+            return;
+          }
+          axisLocked = 'x';
+        }
+
+        if (axisLocked === 'x') {
+          if (e.cancelable) e.preventDefault();
+          const allowed = dx < 0 ? canSwipeLeft() : canSwipeRight();
+          const damp = allowed ? 0.58 : 0.16;
+          const moveX = Math.max(-135, Math.min(135, dx * damp));
+          const rot = (moveX / 135) * 2.0;
+          const opac = Math.max(0.78, 1 - Math.abs(moveX) / 420);
+          target.style.transform = `translate3d(${moveX.toFixed(1)}px, 0, 0) rotate(${rot.toFixed(2)}deg)`;
+          target.style.opacity = opac.toFixed(2);
+          updateHint(dx);
+        }
+      }, { passive: false });
+
       target.addEventListener('touchcancel', () => {
+        if (!tracking) return;
         tracking = false;
+        axisLocked = null;
+        snapBack();
       }, { passive: true });
+
       target.addEventListener('touchend', (e) => {
-        if (!tracking || !e.changedTouches || e.changedTouches.length !== 1) return;
+        if (!tracking || animatingOut) return;
         tracking = false;
-        const dx = e.changedTouches[0].clientX - startX;
-        const dy = e.changedTouches[0].clientY - startY;
-        // Require deliberate horizontal swipe (dx >= 60px and clearly more horizontal than vertical)
-        if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          lastSwipeAt = Date.now();
-          if (dx < 0 && onSwipeLeft) onSwipeLeft();
-          else if (dx > 0 && onSwipeRight) onSwipeRight();
+        const endTouch = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : null;
+        const dx = (endTouch ? endTouch.clientX : lastX) - startX;
+        const dy = (endTouch ? endTouch.clientY : lastY) - startY;
+        const dt = Math.max(1, Date.now() - startTime);
+        const velocity = Math.abs(dx) / dt; // px/ms
+
+        const isHorizontal = axisLocked === 'x' || (axisLocked !== 'y' && Math.abs(dx) > Math.abs(dy) * 1.35);
+        const passedThreshold = Math.abs(dx) >= 48 || (Math.abs(dx) >= 26 && velocity >= 0.35);
+
+        if (isHorizontal && passedThreshold) {
+          if (dx < 0 && canSwipeLeft() && onSwipeLeft) {
+            lastSwipeAt = Date.now();
+            animatingOut = true;
+            updateHint(0);
+            target.style.transition = 'transform 0.11s ease-out, opacity 0.11s ease-out';
+            target.style.transform = 'translate3d(-76px, 0, 0) rotate(-1.5deg)';
+            target.style.opacity = '0.25';
+            setTimeout(() => {
+              if (!target.isConnected) return;
+              onSwipeLeft();
+            }, 95);
+            return;
+          }
+          if (dx > 0 && canSwipeRight() && onSwipeRight) {
+            lastSwipeAt = Date.now();
+            animatingOut = true;
+            updateHint(0);
+            target.style.transition = 'transform 0.11s ease-out, opacity 0.11s ease-out';
+            target.style.transform = 'translate3d(76px, 0, 0) rotate(1.5deg)';
+            target.style.opacity = '0.25';
+            setTimeout(() => {
+              if (!target.isConnected) return;
+              onSwipeRight();
+            }, 95);
+            return;
+          }
+        }
+
+        if (axisLocked === 'x') {
+          if (Math.abs(dx) >= 12) lastSwipeAt = Date.now();
+          axisLocked = null;
+          snapBack();
+        } else {
+          axisLocked = null;
+          target.style.transition = '';
         }
       }, { passive: true });
     }
@@ -2017,12 +2244,37 @@
         if (state.activeSession.currentIndex >= ids.length) {
           state.activeSession.currentIndex = ids.length - 1;
         }
+        learnUiState.enterDir = 'next';
         showToast(`Đã đánh dấu thuộc "${word ? word.hanzi : ''}" (nhắc lại sau 14 ngày).`, 'success');
       }
       saveState();
       renderNavigation();
       renderLearnView(document.getElementById('main-content'));
       refreshIcons();
+      syncMobileChromeHeights();
+    }
+
+    function stepLearnCard(delta) {
+      if (!state.activeSession || !Array.isArray(state.activeSession.wordIds) || state.activeSession.wordIds.length === 0) return;
+      const nextIdx = state.activeSession.currentIndex + delta;
+      if (nextIdx < 0 || nextIdx >= state.activeSession.wordIds.length) return;
+      learnUiState.enterDir = delta > 0 ? 'next' : 'prev';
+      state.activeSession.currentIndex = nextIdx;
+      saveState();
+      renderLearnView(document.getElementById('main-content'));
+      refreshIcons();
+      syncMobileChromeHeights();
+    }
+
+    function finishLearnSessionToQuiz() {
+      if (state.activeSession && Array.isArray(state.activeSession.wordIds) && state.activeSession.wordIds.length > 0) {
+        startQuiz({
+          mode: 'random-learned',
+          count: state.activeSession.wordIds.length,
+          wordIds: state.activeSession.wordIds,
+          fromDailyLesson: true
+        });
+      }
     }
 
     function renderLearnView(el) {
@@ -2040,31 +2292,36 @@
       const dailyPct = Math.min(100, Math.round((todayLog.learned / dailyTarget) * 100));
 
       if (!session || !session.wordIds || session.wordIds.length === 0) {
+        const tbEmpty = document.getElementById('learn-thumb-bar');
+        if (tbEmpty) {
+          tbEmpty.classList.add('hidden');
+          tbEmpty.innerHTML = '';
+        }
         const nextBatchCount = Math.min(batchSize, unlearnedTotal);
         el.innerHTML = `
-          <div class="max-w-2xl mx-auto space-y-4">
+          <div class="max-w-2xl mx-auto space-y-3.5">
             <!-- Daily Sprint Progress Banner -->
-            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
               <div class="flex items-center justify-between text-xs font-bold mb-2">
                 <span class="text-teal-700 dark:text-teal-300">Tiến độ Sprint hôm nay</span>
                 <span class="text-slate-600 dark:text-slate-300">${todayLog.learned} / ${dailyTarget} từ (Ca ${completedSessionsToday}/${totalSessionsToday})</span>
               </div>
-              <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                 <div class="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 transition-all" style="width:${dailyPct}%"></div>
               </div>
             </div>
 
-            <div class="text-center bg-white dark:bg-slate-900 rounded-3xl p-7 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <div class="w-16 h-16 mx-auto rounded-3xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center mb-4">
-                <i data-lucide="book-open" class="w-8 h-8"></i>
+            <div class="text-center bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div class="w-14 h-14 sm:w-16 sm:h-16 mx-auto rounded-3xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center mb-3.5">
+                <i data-lucide="book-open" class="w-7 h-7 sm:w-8 sm:h-8"></i>
               </div>
-              <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">Học chia ca nhỏ (Micro-Session)</h1>
-              <p class="text-slate-500 dark:text-slate-400 text-sm mt-2">
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">Học chia ca nhỏ (Micro-Session)</h1>
+              <p class="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-2">
                 Thay vì nhồi ${dailyTarget} từ một lúc, hãy học thành từng ca <b>${batchSize} từ</b> rồi kiểm tra cuốn chiếu ngay. Từ nào đã biết sẵn, nhấn <b>Đã biết (K)</b> để bỏ qua tức thì.
               </p>
 
               <!-- Micro-session Batch Size & Level Pickers -->
-              <div class="mt-5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 space-y-3 text-left">
+              <div class="mt-4 sm:mt-5 p-3.5 sm:p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 space-y-3 text-left">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="text-xs font-bold text-slate-600 dark:text-slate-300">Số từ mỗi ca:</span>
                   <div class="flex gap-1.5">
@@ -2087,23 +2344,24 @@
                 </div>
               </div>
 
-              <div class="mt-6 flex flex-wrap justify-center gap-3">
+              <div class="mt-5 sm:mt-6 flex flex-wrap justify-center gap-2.5 sm:gap-3">
                 ${nextBatchCount > 0 ? `
-                  <button type="button" data-action="start-daily-lesson-new" class="px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-sm transition flex items-center gap-2">
+                  <button type="button" data-action="start-daily-lesson-new" class="w-full sm:w-auto justify-center px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-sm transition flex items-center gap-2">
                     <i data-lucide="play" class="w-4 h-4 fill-current"></i> Bắt đầu ca học (${nextBatchCount} từ)
                   </button>
                 ` : `
-                  <button type="button" data-action="open-import" class="px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-sm transition flex items-center gap-2">
+                  <button type="button" data-action="open-import" class="w-full sm:w-auto justify-center px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-sm transition flex items-center gap-2">
                     <i data-lucide="upload" class="w-4 h-4"></i> Nhập thêm từ vựng HSK 3.0
                   </button>
                 `}
-                <button type="button" data-nav="flashcard" class="px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-sm transition">
+                <button type="button" data-nav="flashcard" class="w-full sm:w-auto px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-sm transition">
                   Chuyển sang Flashcard SRS
                 </button>
               </div>
             </div>
           </div>
         `;
+        syncMobileChromeHeights();
         return;
       }
 
@@ -2116,142 +2374,234 @@
         return;
       }
 
+      if (learnUiState.wordId !== word.id) {
+        learnUiState.wordId = word.id;
+        learnUiState.peek = { pinyin: false, hanviet: false, meaning: false };
+        learnUiState.detailsOpen = false;
+      }
+      const enterAnim = learnUiState.enterDir === 'next'
+        ? 'animate-card-next'
+        : (learnUiState.enterDir === 'prev' ? 'animate-card-prev' : '');
+      learnUiState.enterDir = null;
+
+      const effPinyin = Boolean(s.showPinyin || learnUiState.peek.pinyin);
+      const effHanviet = Boolean(s.showHanviet || learnUiState.peek.hanviet);
+      const effMeaning = Boolean(s.showMeaning || learnUiState.peek.meaning);
+
       const p = getWordProgress(word.id);
       const total = session.wordIds.length;
       const idx = session.currentIndex;
       const pct = Math.round(((idx + 1) / total) * 100);
+      const charList = [...new Set([...word.hanzi].filter(c => /[\u4e00-\u9fff]/.test(c)))];
+
+      const extParts = [];
+      if (word.synonyms || word.antonyms) extParts.push('Đồng/Trái nghĩa');
+      if (word.tip) extParts.push('Mẹo nhớ');
+      if (word.note) extParts.push('Ghi chú');
+      const hasExtended = extParts.length > 0;
+
+      const visToggles = [
+        { key: 'showPinyin', label: 'Pinyin', active: Boolean(s.showPinyin) },
+        { key: 'showHanviet', label: 'Hán Việt', active: Boolean(s.showHanviet) },
+        { key: 'showMeaning', label: 'Nghĩa', active: Boolean(s.showMeaning) }
+      ];
 
       el.innerHTML = `
-        <div class="max-w-3xl mx-auto">
-          <!-- Top Bar -->
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div>
-              <h1 class="text-xl font-extrabold text-slate-900 dark:text-white">Ca học hiện tại · Hôm nay ${todayLog.learned}/${dailyTarget} từ</h1>
-              <p class="text-xs text-slate-500">Thẻ ${idx + 1} / ${total} · HSK ${word.level} · Hoàn thành ca để kiểm tra nhanh & lưu vào SRS trong ngày</p>
+        <div class="max-w-3xl mx-auto learn-thumb-clearance lg:pb-0">
+          <!-- Compact Session Header -->
+          <div class="flex items-center justify-between gap-2 mb-1.5 sm:mb-2.5">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs sm:text-base font-extrabold text-slate-900 dark:text-white">Thẻ ${idx + 1}/${total}</span>
+                <span class="text-slate-300 dark:text-slate-700">·</span>
+                <span class="text-[11px] sm:text-xs font-semibold text-teal-700 dark:text-teal-400">Hôm nay ${todayLog.learned}/${dailyTarget} từ</span>
+              </div>
+              <p class="hidden sm:block text-xs text-slate-500 mt-0.5">Hoàn thành ca để kiểm tra nhanh & lưu vào lịch ôn SRS trong ngày</p>
             </div>
-            <div class="flex items-center gap-1.5">
-              ${[0.5, 0.75, 1].map(r => `
-                <button type="button" data-speech-rate="${r}" class="px-2.5 py-1 rounded-xl text-xs font-bold transition ${
-                  Number(s.speechRate) === r ? 'bg-teal-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                }">${r}x</button>
-              `).join('')}
-              <button type="button" data-action="cancel-learn-session" title="Đóng ca học này" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-600">Đóng ca</button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <!-- Mobile 1-tap speech speed cycler -->
+              <button type="button" data-action="cycle-speech-rate" title="Chạm đổi tốc độ đọc" class="sm:hidden px-2.5 py-1 rounded-xl text-[11px] font-bold bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 flex items-center gap-1">
+                <i data-lucide="gauge" class="w-3 h-3"></i> ${s.speechRate}x
+              </button>
+              <!-- Desktop speed buttons -->
+              <div class="hidden sm:flex items-center gap-1">
+                ${[0.5, 0.75, 1].map(r => `
+                  <button type="button" data-speech-rate="${r}" class="px-2.5 py-1 rounded-xl text-xs font-bold transition ${
+                    Number(s.speechRate) === r ? 'bg-teal-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }">${r}x</button>
+                `).join('')}
+              </div>
+              <button type="button" data-action="cancel-learn-session" title="Đóng ca học này" class="px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-600 transition">Đóng</button>
             </div>
           </div>
 
-          <!-- Progress Bar -->
-          <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden mb-4">
+          <!-- Slim Progress Bar -->
+          <div class="w-full h-1.5 sm:h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden mb-2 sm:mb-3.5">
             <div class="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 transition-all" style="width:${pct}%"></div>
           </div>
 
-          <!-- Visibility Toggles -->
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" data-toggle-vis="showPinyin" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
-                s.showPinyin ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-300 dark:border-teal-700 text-teal-700 dark:text-teal-300' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500'
-              }"><i data-lucide="${s.showPinyin ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i> Pinyin</button>
-
-              <button type="button" data-toggle-vis="showHanviet" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
-                s.showHanviet ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-300 dark:border-teal-700 text-teal-700 dark:text-teal-300' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500'
-              }"><i data-lucide="${s.showHanviet ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i> Âm Hán Việt</button>
-
-              <button type="button" data-toggle-vis="showMeaning" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
-                s.showMeaning ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-300 dark:border-teal-700 text-teal-700 dark:text-teal-300' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500'
-              }"><i data-lucide="${s.showMeaning ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i> Nghĩa tiếng Việt</button>
+          <!-- Compact 1-Row Visibility Toggles (Distinct Active vs Hidden States) -->
+          <div class="flex items-center justify-between gap-2 mb-2 sm:mb-4">
+            <div class="grid grid-cols-3 gap-1.5 w-full sm:w-auto sm:flex sm:items-center sm:gap-2">
+              ${visToggles.map(t => `
+                <button type="button" data-toggle-vis="${t.key}" aria-pressed="${t.active}" class="min-h-[34px] px-2.5 sm:px-3 py-1 rounded-xl text-[11px] sm:text-xs font-bold border transition flex items-center justify-center gap-1.5 ${
+                  t.active
+                    ? 'bg-teal-600 text-white border-teal-600 dark:bg-teal-600 dark:border-teal-500 shadow-sm'
+                    : 'bg-slate-100/90 dark:bg-slate-900 border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                }">
+                  <i data-lucide="${t.active ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5 shrink-0 ${t.active ? '' : 'opacity-75'}"></i>
+                  <span class="truncate ${t.active ? '' : 'line-through decoration-slate-400/80'}">${t.label}</span>
+                </button>
+              `).join('')}
             </div>
-            <span class="hidden sm:inline text-[11px] text-slate-400">Phím tắt: ←/→ chuyển · R nghe từ · E nghe câu · K đã biết</span>
+            <span class="hidden md:inline text-[11px] text-slate-400 shrink-0">Phím tắt: ←/→ chuyển · R nghe từ · E nghe câu · K đã biết</span>
           </div>
 
-          <!-- Main Learning Card (Swipeable on Samsung S22+) -->
-          <div id="learn-swipe-card" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-sm p-5 sm:p-8 mb-20 lg:mb-0">
-            <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
-              <div class="flex items-center gap-2">
-                <span class="px-3 py-1 rounded-full text-xs font-bold bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200">HSK ${word.level}</span>
-                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${escapeHTML(word.pos)}</span>
+          <!-- Main Learning Card (Smooth Swipe on iPhone & Android) -->
+          <div id="learn-swipe-card" class="relative bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-sm p-3.5 sm:p-7 ${enterAnim}">
+            <div data-swipe-badge class="hidden pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-slate-900/85 dark:bg-teal-500/90 text-white text-[11px] font-bold shadow-md whitespace-nowrap"></div>
+
+            <!-- Single-Row Card Header -->
+            <div class="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200 shrink-0">HSK ${word.level}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 truncate">${escapeHTML(word.pos)}</span>
               </div>
-              <div class="flex items-center gap-2">
-                <button type="button" data-skip-known="${escapeHTML(word.id)}" title="Đánh dấu đã thuộc và bỏ qua (Phím K)" class="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition">
-                  <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Đã biết <span class="hidden sm:inline opacity-70">(K)</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-skip-known="${escapeHTML(word.id)}" title="Đánh dấu đã thuộc và bỏ qua (Phím K)" class="hidden lg:inline-flex px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold items-center gap-1.5 transition">
+                  <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Đã biết <span class="opacity-70">(K)</span>
                 </button>
-                <button type="button" data-toggle-fav="${escapeHTML(word.id)}" title="Yêu thích (Phím F)" class="p-2 rounded-xl border transition ${
+                <button type="button" data-toggle-fav="${escapeHTML(word.id)}" aria-label="Yêu thích" title="Yêu thích (Phím F)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center transition ${
                   p.favorite ? 'bg-rose-50 border-rose-200 text-rose-600 dark:bg-rose-950/40 dark:border-rose-800' : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-500'
                 }"><i data-lucide="heart" class="w-4 h-4 ${p.favorite ? 'fill-current' : ''}"></i></button>
-                <button type="button" data-toggle-hard="${escapeHTML(word.id)}" title="Đánh dấu từ khó (Phím H)" class="p-2 rounded-xl border transition ${
+                <button type="button" data-toggle-hard="${escapeHTML(word.id)}" aria-label="Đánh dấu từ khó" title="Đánh dấu từ khó (Phím H)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center transition ${
                   p.hard ? 'bg-amber-50 border-amber-200 text-amber-600 dark:bg-amber-950/40 dark:border-amber-800' : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-500'
                 }"><i data-lucide="flag" class="w-4 h-4 ${p.hard ? 'fill-current' : ''}"></i></button>
               </div>
             </div>
 
-            <!-- Hanzi + Audio -->
-            <div class="text-center py-4">
-              <div class="font-hanzi text-6xl sm:text-7xl font-bold text-slate-900 dark:text-white tracking-wide mb-3">${escapeHTML(word.hanzi)}</div>
-              <div class="flex items-center justify-center gap-2.5 flex-wrap">
-                ${s.showPinyin ? `<span class="text-xl sm:text-2xl font-bold text-teal-600 dark:text-teal-400">${escapeHTML(word.pinyin)}</span>` : `<span class="text-sm italic text-slate-400">[Đã ẩn Pinyin]</span>`}
-                <button type="button" data-speak="${escapeHTML(word.hanzi)}" class="px-3.5 py-2 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
-                  <i data-lucide="volume-2" class="w-4 h-4"></i> Nghe <span class="hidden sm:inline opacity-75">(R)</span>
+            <!-- Core Word Hero (Hanzi + Pinyin + Audio/Stroke + Hán Việt + Meaning + Character Family) -->
+            <div class="text-center py-1 sm:py-3">
+              <button type="button" data-speak="${escapeHTML(word.hanzi)}" title="Chạm chữ Hán để nghe phát âm" class="font-hanzi text-5xl sm:text-7xl font-bold text-slate-900 dark:text-white tracking-wide leading-tight hover:text-teal-600 dark:hover:text-teal-400 transition mx-auto block">
+                ${escapeHTML(word.hanzi)}
+              </button>
+
+              <!-- Pinyin + Pronunciation + Stroke Order -->
+              <div class="mt-2 flex items-center justify-center gap-2 flex-wrap">
+                ${s.showPinyin
+                  ? `<span class="text-xl sm:text-2xl font-bold text-teal-600 dark:text-teal-400">${escapeHTML(word.pinyin)}</span>`
+                  : (learnUiState.peek.pinyin
+                      ? `<button type="button" data-peek-field="pinyin" title="Chạm để ẩn lại Pinyin" class="px-2.5 py-0.5 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-dashed border-teal-300 dark:border-teal-700 text-lg sm:text-xl font-bold text-teal-600 dark:text-teal-400 inline-flex items-center gap-1.5">${escapeHTML(word.pinyin)} <i data-lucide="eye-off" class="w-3 h-3 opacity-60"></i></button>`
+                      : `<button type="button" data-peek-field="pinyin" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-teal-50 dark:bg-slate-800/90 dark:hover:bg-teal-950/50 border border-dashed border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 transition"><i data-lucide="eye" class="w-3.5 h-3.5 text-teal-600 dark:text-teal-400"></i> Xem Pinyin</button>`)
+                }
+                <button type="button" data-speak="${escapeHTML(word.hanzi)}" class="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> Nghe <span class="hidden sm:inline opacity-75">(R)</span>
                 </button>
-                <button type="button" data-open-stroke="${escapeHTML(word.id)}" class="px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-teal-50 dark:bg-slate-800 dark:hover:bg-teal-950/60 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5 transition">
-                  <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-teal-600"></i> Nét viết
+                <button type="button" data-open-stroke="${escapeHTML(word.id)}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 dark:bg-slate-800 dark:hover:bg-teal-950/60 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1 transition">
+                  <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-teal-600 dark:text-teal-400"></i> Nét viết
                 </button>
               </div>
+
+              <!-- Sino-Vietnamese & Vietnamese Meaning (Tap-to-Peek supported) -->
+              <div class="mt-2 space-y-1">
+                <div>
+                  ${s.showHanviet
+                    ? `<span class="text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400">Hán Việt: ${escapeHTML(word.hanviet || '—')}</span>`
+                    : (learnUiState.peek.hanviet
+                        ? `<button type="button" data-peek-field="hanviet" title="Chạm để ẩn lại âm Hán Việt" class="px-2.5 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-dashed border-emerald-300 dark:border-emerald-700 text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1">Hán Việt: ${escapeHTML(word.hanviet || '—')} <i data-lucide="eye-off" class="w-3 h-3 opacity-60"></i></button>`
+                        : `<button type="button" data-peek-field="hanviet" class="px-2.5 py-0.5 rounded-lg bg-slate-100 hover:bg-emerald-50 dark:bg-slate-800/90 border border-dashed border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 transition"><i data-lucide="eye" class="w-3 h-3 text-emerald-600 dark:text-emerald-400"></i> Xem âm Hán Việt</button>`)
+                  }
+                </div>
+                <div>
+                  ${s.showMeaning
+                    ? `<div class="text-lg sm:text-2xl font-extrabold text-slate-800 dark:text-slate-100 leading-snug">${escapeHTML(word.meaning)}</div>`
+                    : (learnUiState.peek.meaning
+                        ? `<button type="button" data-peek-field="meaning" title="Chạm để ẩn lại nghĩa" class="mt-0.5 px-3 py-1 rounded-xl bg-teal-50/70 dark:bg-slate-800 border border-dashed border-teal-300 dark:border-teal-700 text-base sm:text-xl font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">${escapeHTML(word.meaning)} <i data-lucide="eye-off" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i></button>`
+                        : `<button type="button" data-peek-field="meaning" class="mt-0.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 dark:bg-slate-800/90 dark:hover:bg-teal-950/50 border border-dashed border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5 transition"><i data-lucide="eye" class="w-3.5 h-3.5 text-teal-600 dark:text-teal-400"></i> Chạm xem nghĩa tiếng Việt</button>`)
+                  }
+                </div>
+              </div>
+
               <!-- Clickable Character Family chips -->
-              <div class="mt-3 flex items-center justify-center gap-1.5 flex-wrap">
-                <span class="text-[11px] font-semibold text-slate-400">Họ chữ:</span>
-                ${[...new Set([...word.hanzi].filter(c => /[\u4e00-\u9fff]/.test(c)))].map(ch => `
-                  <button type="button" data-char-family="${escapeHTML(ch)}" title="Xem tất cả từ HSK 1-4 chứa chữ ${escapeHTML(ch)}" class="px-2.5 py-0.5 rounded-lg bg-slate-100 hover:bg-teal-100 dark:bg-slate-800 dark:hover:bg-teal-900/60 text-slate-700 dark:text-slate-200 font-hanzi text-xs font-bold transition">
-                    ${escapeHTML(ch)} ↗
-                  </button>
-                `).join('')}
-              </div>
-              <div class="mt-3 space-y-1">
-                ${s.showHanviet ? `<div class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Hán Việt: ${escapeHTML(word.hanviet || '—')}</div>` : ''}
-                ${s.showMeaning ? `<div class="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-1">${escapeHTML(word.meaning)}</div>` : `<div class="text-sm italic text-slate-400">[Đã ẩn nghĩa tiếng Việt]</div>`}
-              </div>
+              ${charList.length > 0 ? `
+                <div class="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
+                  <span class="text-[11px] font-semibold text-slate-400">Họ chữ:</span>
+                  ${charList.map(ch => `
+                    <button type="button" data-char-family="${escapeHTML(ch)}" title="Xem tất cả từ HSK 1-4 chứa chữ ${escapeHTML(ch)}" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-teal-100 dark:bg-slate-800 dark:hover:bg-teal-900/60 text-slate-700 dark:text-slate-200 font-hanzi text-xs font-bold transition">
+                      ${escapeHTML(ch)} ↗
+                    </button>
+                  `).join('')}
+                </div>
+              ` : ''}
             </div>
 
-            <!-- Example Sentence -->
-            <div class="mt-6 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60">
-              <div class="flex items-center justify-between mb-1.5">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Câu ví dụ thực tế</span>
-                ${word.example ? `
-                  <button type="button" data-speak="${escapeHTML(word.example)}" class="text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1">
+            <!-- Example Sentence (Rendered ONLY when word actually has an example) -->
+            ${word.example ? `
+              <div class="mt-2.5 sm:mt-4 p-3 sm:p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Câu ví dụ</span>
+                  <button type="button" data-speak="${escapeHTML(word.example)}" class="text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline inline-flex items-center gap-1">
                     <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> Nghe câu <span class="hidden sm:inline opacity-70">(E)</span>
                   </button>
-                ` : ''}
+                </div>
+                <div class="font-hanzi text-base sm:text-lg font-medium text-slate-900 dark:text-white leading-snug">${escapeHTML(word.example)}</div>
+                ${word.examplePinyin ? (
+                  effPinyin
+                    ? `<div class="text-xs text-teal-600 dark:text-teal-400 mt-0.5">${escapeHTML(word.examplePinyin)}</div>`
+                    : `<button type="button" data-peek-field="pinyin" class="mt-1 mr-1.5 px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/70 text-[11px] font-semibold text-slate-500 dark:text-slate-300 inline-flex items-center gap-1"><i data-lucide="eye" class="w-3 h-3"></i> Pinyin câu</button>`
+                ) : ''}
+                ${word.exampleMeaning ? (
+                  effMeaning
+                    ? `<div class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">${escapeHTML(word.exampleMeaning)}</div>`
+                    : `<button type="button" data-peek-field="meaning" class="mt-1 px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/70 text-[11px] font-semibold text-slate-500 dark:text-slate-300 inline-flex items-center gap-1"><i data-lucide="eye" class="w-3 h-3"></i> Nghĩa câu</button>`
+                ) : ''}
               </div>
-              <div class="font-hanzi text-lg font-medium text-slate-900 dark:text-white">${escapeHTML(word.example || 'Chưa có câu ví dụ')}</div>
-              ${s.showPinyin && word.examplePinyin ? `<div class="text-xs text-teal-600 dark:text-teal-400 mt-1">${escapeHTML(word.examplePinyin)}</div>` : ''}
-              ${s.showMeaning && word.exampleMeaning ? `<div class="text-sm text-slate-600 dark:text-slate-300 mt-1">${escapeHTML(word.exampleMeaning)}</div>` : ''}
-            </div>
+            ` : ''}
 
-            <!-- Collocations, Synonyms/Antonyms, Tip -->
-            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              ${word.collocations ? `
-                <div class="p-3.5 rounded-2xl bg-teal-50/60 dark:bg-teal-950/30 border border-teal-100 dark:border-teal-900/50">
-                  <div class="font-bold text-teal-800 dark:text-teal-300 mb-1">Cụm từ thường gặp</div>
-                  <div class="font-hanzi text-sm text-slate-700 dark:text-slate-200">${escapeHTML(word.collocations)}</div>
-                </div>
-              ` : ''}
-              ${(word.synonyms || word.antonyms) ? `
-                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50">
-                  <div class="font-bold text-slate-700 dark:text-slate-300 mb-1">Đồng nghĩa / Trái nghĩa</div>
-                  <div class="space-y-0.5 text-slate-600 dark:text-slate-300">
-                    ${word.synonyms ? `<div>Đồng nghĩa: <span class="font-hanzi font-semibold text-emerald-600 dark:text-emerald-400">${escapeHTML(word.synonyms)}</span></div>` : ''}
-                    ${word.antonyms ? `<div>Trái nghĩa: <span class="font-hanzi font-semibold text-rose-600 dark:text-rose-400">${escapeHTML(word.antonyms)}</span></div>` : ''}
-                  </div>
-                </div>
-              ` : ''}
-            </div>
+            <!-- Compact Collocations Strip (Fits cleanly above the fold) -->
+            ${word.collocations ? `
+              <div class="mt-2 sm:mt-3 px-3 py-2 rounded-2xl bg-teal-50/60 dark:bg-teal-950/30 border border-teal-100 dark:border-teal-900/50 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
+                <span class="font-bold text-teal-800 dark:text-teal-300 shrink-0">Cụm từ thường gặp:</span>
+                <span class="font-hanzi text-sm font-medium text-slate-700 dark:text-slate-200">${escapeHTML(word.collocations)}</span>
+              </div>
+            ` : ''}
 
-            ${word.tip ? `
-              <div class="mt-3 p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                <i data-lucide="lightbulb" class="w-4 h-4 shrink-0 mt-0.5 text-amber-500"></i>
-                <div><b>Mẹo ghi nhớ:</b> ${escapeHTML(word.tip)}</div>
+            <!-- Collapsible Extended Info (Synonyms/Antonyms, Memory Tip, Personal Note) -->
+            ${hasExtended ? `
+              <div class="mt-2 sm:mt-3">
+                <button type="button" data-action="toggle-learn-details" aria-expanded="${learnUiState.detailsOpen}" class="sm:hidden w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 transition">
+                  <span class="flex items-center gap-1.5 truncate">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>
+                    <span class="truncate">${learnUiState.detailsOpen ? 'Thu gọn mở rộng' : `Mở rộng: ${extParts.join(' · ')}`}</span>
+                  </span>
+                  <i data-lucide="${learnUiState.detailsOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                </button>
+
+                <div class="${learnUiState.detailsOpen ? 'block' : 'hidden sm:block'} mt-2 sm:mt-0 space-y-2 text-xs">
+                  ${(word.synonyms || word.antonyms) ? `
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50 flex flex-wrap gap-x-4 gap-y-1 text-slate-600 dark:text-slate-300">
+                      ${word.synonyms ? `<div><b class="text-slate-700 dark:text-slate-200">Đồng nghĩa:</b> <span class="font-hanzi font-semibold text-emerald-600 dark:text-emerald-400">${escapeHTML(word.synonyms)}</span></div>` : ''}
+                      ${word.antonyms ? `<div><b class="text-slate-700 dark:text-slate-200">Trái nghĩa:</b> <span class="font-hanzi font-semibold text-rose-600 dark:text-rose-400">${escapeHTML(word.antonyms)}</span></div>` : ''}
+                    </div>
+                  ` : ''}
+                  ${word.tip ? `
+                    <div class="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                      <i data-lucide="lightbulb" class="w-4 h-4 shrink-0 mt-0.5 text-amber-500"></i>
+                      <div><b>Mẹo ghi nhớ:</b> ${escapeHTML(word.tip)}</div>
+                    </div>
+                  ` : ''}
+                  ${word.note ? `
+                    <div class="p-3 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/50 text-indigo-900 dark:text-indigo-200 flex items-start gap-2">
+                      <i data-lucide="sticky-note" class="w-4 h-4 shrink-0 mt-0.5 text-indigo-500"></i>
+                      <div><b>Ghi chú:</b> ${escapeHTML(word.note)}</div>
+                    </div>
+                  ` : ''}
+                </div>
               </div>
             ` : ''}
 
             <!-- Desktop Footer Navigation -->
-            <div class="hidden lg:flex mt-7 items-center justify-between gap-3">
+            <div class="hidden lg:flex mt-6 items-center justify-between gap-3">
               <button type="button" data-action="learn-prev" ${idx === 0 ? 'disabled' : ''} class="px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 font-bold text-sm flex items-center gap-1.5 transition ${
                 idx === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
               }">
@@ -2269,51 +2619,60 @@
               `}
             </div>
 
-            <div class="lg:hidden mt-4 text-center text-[11px] text-slate-400">
-              Mẹo S22+: Vuốt trái/phải trên thẻ để chuyển từ nhanh
+            <div class="lg:hidden mt-2.5 text-center text-[10px] text-slate-400">
+              ← Vuốt sang trái qua từ tiếp · Vuốt sang phải quay lại →
             </div>
           </div>
         </div>
+      `;
 
-        <!-- Mobile One-Handed Sticky Thumb-Zone Bar (Samsung S22+) -->
-        <div class="lg:hidden fixed inset-x-0 thumb-bar-offset z-30 px-3 py-2 bg-white/95 dark:bg-black/95 backdrop-blur border-t border-slate-200/80 dark:border-slate-800">
+      const thumbBarEl = document.getElementById('learn-thumb-bar');
+      if (thumbBarEl) {
+        thumbBarEl.classList.remove('hidden');
+        thumbBarEl.innerHTML = `
           <div class="max-w-3xl mx-auto flex items-center gap-2">
-            <button type="button" data-action="learn-prev" ${idx === 0 ? 'disabled' : ''} aria-label="Từ trước" class="w-12 h-12 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex items-center justify-center shrink-0 transition ${
+            <button type="button" data-action="learn-prev" ${idx === 0 ? 'disabled' : ''} aria-label="Từ trước" class="w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex items-center justify-center shrink-0 transition ${
               idx === 0 ? 'opacity-35 cursor-not-allowed' : ''
             }">
               <i data-lucide="chevron-left" class="w-5 h-5"></i>
             </button>
-            <button type="button" data-speak="${escapeHTML(word.hanzi)}" aria-label="Nghe phát âm" class="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+            <button type="button" data-speak="${escapeHTML(word.hanzi)}" aria-label="Nghe phát âm" class="w-11 h-11 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
               <i data-lucide="volume-2" class="w-5 h-5"></i>
             </button>
-            <button type="button" data-skip-known="${escapeHTML(word.id)}" class="px-3 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center gap-1 shrink-0">
+            <button type="button" data-skip-known="${escapeHTML(word.id)}" class="px-2.5 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center gap-1 shrink-0">
               <i data-lucide="check-check" class="w-4 h-4"></i> Biết
             </button>
             ${idx < total - 1 ? `
-              <button type="button" data-action="learn-next" class="flex-1 h-12 px-4 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 shadow-sm">
+              <button type="button" data-action="learn-next" class="flex-1 h-11 px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-sm flex items-center justify-center gap-1 shadow-sm">
                 <span>Tiếp (${idx + 2}/${total})</span>
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
               </button>
             ` : `
-              <button type="button" data-action="learn-finish-to-quiz" class="flex-1 h-12 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 shadow-sm">
+              <button type="button" data-action="learn-finish-to-quiz" class="flex-1 h-11 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 shadow-sm">
                 <i data-lucide="check-square" class="w-4 h-4"></i>
                 <span>Kiểm tra (${total})</span>
               </button>
             `}
           </div>
-        </div>
-      `;
+        `;
+      }
+
+      syncMobileChromeHeights();
 
       attachHorizontalSwipe('learn-swipe-card', {
+        canSwipeLeft: () => true,
+        canSwipeRight: () => idx > 0,
+        leftHint: idx < total - 1 ? `Từ tiếp (${idx + 2}/${total}) →` : 'Kiểm tra nhanh →',
+        rightHint: '← Từ trước',
         onSwipeLeft: () => {
           hapticTap(10);
-          if (idx < total - 1) document.querySelector('[data-action="learn-next"]')?.click();
-          else document.querySelector('[data-action="learn-finish-to-quiz"]')?.click();
+          if (idx < total - 1) stepLearnCard(1);
+          else finishLearnSessionToQuiz();
         },
         onSwipeRight: () => {
           if (idx > 0) {
             hapticTap(10);
-            document.querySelector('[data-action="learn-prev"]')?.click();
+            stepLearnCard(-1);
           }
         }
       });
@@ -2534,8 +2893,9 @@
             <span>SRS: <b>${srsStatusLabel}</b> · Đúng ${p.correctCount} / Sai ${p.wrongCount}</span>
           </div>
 
-          <div class="perspective-1000">
-            <div id="fc-card-inner" class="flip-card-inner min-h-[340px] sm:min-h-[370px] ${fcState.flipped ? 'is-flipped' : ''}">
+          <div id="fc-swipe-wrap" class="perspective-1000 relative">
+            <div data-swipe-badge class="hidden pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-900/85 dark:bg-teal-500/90 text-white text-[11px] font-bold shadow-md whitespace-nowrap"></div>
+            <div id="fc-card-inner" class="flip-card-inner min-h-[320px] sm:min-h-[370px] ${fcState.flipped ? 'is-flipped' : ''}">
               <!-- Front -->
               <div data-action="fc-flip" class="flip-face relative bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm px-5 sm:px-8 pt-12 pb-12 flex flex-col items-center justify-center text-center cursor-pointer">
                 <div class="absolute top-4 left-5 flex items-center gap-1.5">
@@ -2652,21 +3012,47 @@
 
       // Touch swipe support on Flashcard (when flipped: swipe left = Again, swipe right = Good)
       if (!fcState.done && fcState.queue.length > 0) {
-        attachHorizontalSwipe('fc-card-inner', {
+        attachHorizontalSwipe('fc-swipe-wrap', {
+          canSwipeLeft: () => Boolean(fcState.flipped),
+          canSwipeRight: () => Boolean(fcState.flipped),
+          leftHint: 'Quên rồi',
+          rightHint: 'Nhớ được',
           onSwipeLeft: () => {
             if (fcState.flipped) {
               hapticTap(18);
-              document.querySelector('[data-fc-rate="again"]')?.click();
+              rateFlashcardCurrent('again');
             }
           },
           onSwipeRight: () => {
             if (fcState.flipped) {
               hapticTap(12);
-              document.querySelector('[data-fc-rate="good"]')?.click();
+              rateFlashcardCurrent('good');
             }
           }
         });
       }
+    }
+
+    function rateFlashcardCurrent(fcRate) {
+      const curId = fcState.queue[fcState.index];
+      if (!curId) return;
+      const res = applySRSRating(curId, fcRate);
+      fcState.sessionReviewed += 1;
+      if (res.requeue) {
+        fcState.queue.push(curId);
+      }
+      fcState.index += 1;
+      fcState.flipped = false;
+      if (fcState.index >= fcState.queue.length) {
+        fcState.done = true;
+        fireConfetti();
+      } else {
+        pickCardMode();
+      }
+      renderNavigation();
+      renderFlashcardView(document.getElementById('main-content'));
+      refreshIcons();
+      syncMobileChromeHeights();
     }
 
     // =========================================================================
@@ -5486,7 +5872,12 @@
     // 16. GLOBAL EVENT DELEGATION (EVERY BUTTON & FORM WORKS REAL-TIME)
     // =========================================================================
     document.addEventListener('click', (e) => {
-      if (Date.now() - lastSwipeAt < 300) return;
+      // Suppress accidental ghost tap inside swipeable card right after finger lift, without ever blocking programmatic or external clicks
+      if (e.isTrusted && Date.now() - lastSwipeAt < 250 && e.target && typeof e.target.closest === 'function' && e.target.closest('#learn-swipe-card, #fc-swipe-wrap')) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const btn = e.target.closest('button, [data-word-detail], [data-action="fc-flip"]');
       if (!btn) return;
 
@@ -5547,11 +5938,26 @@
         return;
       }
 
-      // Toggle visibility on Learn card
+      // Toggle global visibility on Learn card (persisted across cards & reloads)
       const visKey = btn.getAttribute('data-toggle-vis');
       if (visKey) {
+        hapticTap(8);
         state.settings[visKey] = !state.settings[visKey];
+        if (visKey === 'showPinyin') learnUiState.peek.pinyin = false;
+        if (visKey === 'showHanviet') learnUiState.peek.hanviet = false;
+        if (visKey === 'showMeaning') learnUiState.peek.meaning = false;
         saveState();
+        renderLearnView(document.getElementById('main-content'));
+        refreshIcons();
+        return;
+      }
+
+      // Tap-to-Peek hidden info on current Learn card only
+      const peekField = btn.getAttribute('data-peek-field');
+      if (peekField && Object.prototype.hasOwnProperty.call(learnUiState.peek, peekField)) {
+        e.stopPropagation();
+        hapticTap(8);
+        learnUiState.peek[peekField] = !learnUiState.peek[peekField];
         renderLearnView(document.getElementById('main-content'));
         refreshIcons();
         return;
@@ -5698,24 +6104,7 @@
       }
       const fcRate = btn.getAttribute('data-fc-rate');
       if (fcRate) {
-        const curId = fcState.queue[fcState.index];
-        if (!curId) return;
-        const res = applySRSRating(curId, fcRate);
-        fcState.sessionReviewed += 1;
-        if (res.requeue) {
-          fcState.queue.push(curId);
-        }
-        fcState.index += 1;
-        fcState.flipped = false;
-        if (fcState.index >= fcState.queue.length) {
-          fcState.done = true;
-          fireConfetti();
-        } else {
-          pickCardMode();
-        }
-        renderNavigation();
-        renderFlashcardView(document.getElementById('main-content'));
-        refreshIcons();
+        rateFlashcardCurrent(fcRate);
         return;
       }
 
@@ -6040,7 +6429,25 @@
           break;
         case 'cancel-learn-session':
           state.activeSession = null;
+          learnUiState.wordId = null;
           saveState();
+          renderLearnView(document.getElementById('main-content'));
+          refreshIcons();
+          break;
+        case 'cycle-speech-rate': {
+          const rates = [1, 0.75, 0.5];
+          const curIdx = rates.indexOf(Number(state.settings.speechRate));
+          const nextRate = rates[(curIdx + 1) % rates.length];
+          state.settings.speechRate = nextRate;
+          saveState();
+          hapticTap(8);
+          showToast(`Tốc độ phát âm: ${nextRate}x`, 'info');
+          navigate(currentView, { scrollTop: false });
+          break;
+        }
+        case 'toggle-learn-details':
+          hapticTap(8);
+          learnUiState.detailsOpen = !learnUiState.detailsOpen;
           renderLearnView(document.getElementById('main-content'));
           refreshIcons();
           break;
@@ -6064,30 +6471,13 @@
           focusQuizTypeInput();
           break;
         case 'learn-prev':
-          if (state.activeSession && state.activeSession.currentIndex > 0) {
-            state.activeSession.currentIndex -= 1;
-            saveState();
-            renderLearnView(document.getElementById('main-content'));
-            refreshIcons();
-          }
+          stepLearnCard(-1);
           break;
         case 'learn-next':
-          if (state.activeSession && state.activeSession.currentIndex < state.activeSession.wordIds.length - 1) {
-            state.activeSession.currentIndex += 1;
-            saveState();
-            renderLearnView(document.getElementById('main-content'));
-            refreshIcons();
-          }
+          stepLearnCard(1);
           break;
         case 'learn-finish-to-quiz':
-          if (state.activeSession && state.activeSession.wordIds.length > 0) {
-            startQuiz({
-              mode: 'random-learned',
-              count: state.activeSession.wordIds.length,
-              wordIds: state.activeSession.wordIds,
-              fromDailyLesson: true
-            });
-          }
+          finishLearnSessionToQuiz();
           break;
         case 'fc-flip':
           hapticTap(10);
@@ -6498,20 +6888,14 @@
         if (e.key === 'ArrowRight') {
           e.preventDefault();
           if (state.activeSession.currentIndex < state.activeSession.wordIds.length - 1) {
-            state.activeSession.currentIndex += 1;
-            saveState();
-            renderLearnView(document.getElementById('main-content'));
-            refreshIcons();
+            stepLearnCard(1);
           } else {
-            document.querySelector('[data-action="learn-finish-to-quiz"]')?.click();
+            finishLearnSessionToQuiz();
           }
         } else if (e.key === 'ArrowLeft') {
           e.preventDefault();
           if (state.activeSession.currentIndex > 0) {
-            state.activeSession.currentIndex -= 1;
-            saveState();
-            renderLearnView(document.getElementById('main-content'));
-            refreshIcons();
+            stepLearnCard(-1);
           }
         } else if (key === 'r') {
           e.preventDefault();
@@ -6622,19 +7006,14 @@
       detectZhVoice();
       navigate('dashboard');
 
-      // Keep --mobile-nav-h in sync with actual rendered bottom nav height (handles S22+ font scaling & safe-area)
-      const navWrapper = document.getElementById('mobile-bottom-nav')?.closest('nav');
-      if (navWrapper) {
-        const syncNavHeight = () => {
-          const h = navWrapper.offsetHeight;
-          if (h > 0) document.documentElement.style.setProperty('--mobile-nav-h', h + 'px');
-        };
-        syncNavHeight();
-        if (typeof ResizeObserver !== 'undefined') {
-          new ResizeObserver(syncNavHeight).observe(navWrapper);
-        }
-        window.addEventListener('resize', syncNavHeight, { passive: true });
+      // Keep --mobile-nav-h and --thumb-bar-h in sync with actual rendered heights (handles iOS safe-area & S22+ font scaling)
+      syncMobileChromeHeights();
+      const navWrapper = document.getElementById('mobile-bottom-nav');
+      if (navWrapper && typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(syncMobileChromeHeights).observe(navWrapper);
       }
+      window.addEventListener('resize', syncMobileChromeHeights, { passive: true });
+      window.addEventListener('orientationchange', () => setTimeout(syncMobileChromeHeights, 120), { passive: true });
     }
 
     bootApp();
