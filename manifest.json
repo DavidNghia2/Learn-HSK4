@@ -6,7 +6,7 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#000000",
+  "background_color": "#f8fafc",
   "theme_color": "#0d9488",
   "lang": "vi",
   "icons": [
@@ -27,6 +27,29 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Học từ mới ngay",
+      "short_name": "Học mới",
+      "description": "Bắt đầu ca học từ vựng HSK mới",
+      "url": "./?view=learn",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Ôn Flashcard SRS",
+      "short_name": "Ôn SRS",
+      "description": "Ôn tập các từ vựng đến hạn hôm nay",
+      "url": "./?view=flashcard",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Nghe rảnh tay HD",
+      "short_name": "Nghe đọc",
+      "description": "Tự động phát từ vựng Trung – Việt liên tục",
+      "url": "./?view=audio",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

@@ -193,6 +193,17 @@
       select {
         font-size: 16px !important;
       }
+      /* Keyboard-open mode: hide bottom nav & tighten spacing so input + feedback stay above virtual keyboard */
+      html.kb-open #mobile-bottom-nav {
+        display: none !important;
+      }
+      html.kb-open .mobile-main-clearance {
+        padding-bottom: 0.75rem !important;
+      }
+      html.kb-open #quiz-question-card {
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+      }
     }
 
     /* Smooth horizontal swipe surface & directional card transitions */
@@ -607,7 +618,9 @@
           speechRate: 1,
           audioEngine: 'auto',      // 'auto' (Online MP3 HD + Device fallback) | 'online' | 'device'
           haptics: true,            // Rung nhẹ khi thao tác trên điện thoại
-          quizAutoNext: false,      // Tự chuyển câu khi gõ đúng ở chế độ Nhập chữ Hán / Pinyin
+          autoSpeak: true,          // Tự động phát âm chữ Hán khi sang thẻ mới / lật Flashcard
+          checkpointEvery5: true,   // Nhắc nhớ nhanh sau mỗi 5 thẻ từ mới
+          quizAutoNext: false,      // Tự chuyển câu khi trả lời đúng trong bài Kiểm tra
           theme: 'light',
           showPinyin: true,
           showMeaning: true,
@@ -651,6 +664,8 @@
         mergedSettings.audioEngine = 'auto';
       }
       mergedSettings.quizAutoNext = mergedSettings.quizAutoNext === true;
+      mergedSettings.autoSpeak = mergedSettings.autoSpeak !== false;
+      mergedSettings.checkpointEvery5 = mergedSettings.checkpointEvery5 !== false;
 
       let words = Array.isArray(parsed.words) && parsed.words.length > 0
         ? parsed.words.map((w, i) => ({
@@ -1088,6 +1103,35 @@
       sharedAudio.setAttribute('webkit-playsinline', '');
     }
 
+    // Silent background preloader for next card's MP3 to eliminate 4G latency on swipe
+    const preloadAudioEl = typeof Audio !== 'undefined' ? new Audio() : null;
+    if (preloadAudioEl) {
+      preloadAudioEl.preload = 'auto';
+      preloadAudioEl.muted = true;
+      preloadAudioEl.volume = 0;
+    }
+    let lastPreloadedUrl = '';
+
+    function preloadWordAudio(hanzi) {
+      if (!hanzi || !preloadAudioEl) return;
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+      if (!isOnline || state.settings.audioEngine === 'device') return;
+      const urls = buildOnlineTTSUrls(hanzi, 'zh-CN');
+      if (!urls.length) return;
+      const nextUrl = urls[0].url;
+      if (nextUrl === lastPreloadedUrl) return;
+      lastPreloadedUrl = nextUrl;
+      try {
+        preloadAudioEl.src = nextUrl;
+        preloadAudioEl.load();
+      } catch (e) {}
+    }
+
+    function maybeAutoSpeakWord(hanzi) {
+      if (!hanzi || !state.settings || state.settings.autoSpeak === false) return;
+      speakChinese(hanzi);
+    }
+
     const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
     function markAudioUnlocked() {
@@ -1490,14 +1534,56 @@
       setTimeout(() => { el.remove(); }, 3200);
     }
 
+    let deferredInstallPrompt = null;
+    let isStandalonePWA = (typeof window !== 'undefined') && (
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true
+    );
+    let handlingPopState = false;
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (currentView === 'profile') {
+          renderProfileView(document.getElementById('main-content'));
+          refreshIcons();
+        }
+      });
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        isStandalonePWA = true;
+        showToast('Đã cài đặt HSK MASTER 3.0 ra Màn hình chính!', 'success');
+        if (currentView === 'profile') {
+          renderProfileView(document.getElementById('main-content'));
+          refreshIcons();
+        }
+      });
+    }
+
     function openModal(title, html) {
+      const overlay = document.getElementById('modal-overlay');
+      const card = document.getElementById('modal-card');
+      const wasHidden = overlay.classList.contains('hidden');
+      if (card) {
+        card.style.transition = '';
+        card.style.transform = '';
+      }
       document.getElementById('modal-title').textContent = title;
       document.getElementById('modal-body').innerHTML = html;
-      document.getElementById('modal-overlay').classList.remove('hidden');
+      overlay.classList.remove('hidden');
+      if (wasHidden && !handlingPopState && typeof history !== 'undefined' && typeof history.pushState === 'function') {
+        try { history.pushState({ hskView: currentView, modal: true }, ''); } catch (e) {}
+      }
       refreshIcons();
     }
 
     function closeModal() {
+      const card = document.getElementById('modal-card');
+      if (card) {
+        card.style.transition = '';
+        card.style.transform = '';
+      }
       document.getElementById('modal-overlay').classList.add('hidden');
       document.getElementById('modal-body').innerHTML = '';
       drawState.modalWriterInstance = null;
@@ -1638,12 +1724,14 @@
 
     let lastSwipeAt = 0;
 
-    // Learn card transient UI state (per-card Tap-to-Peek + accordion + directional slide)
+    // Learn card transient UI state (per-card Tap-to-Peek + accordion + directional slide + 5-word Mini Checkpoint)
     let learnUiState = {
       wordId: null,
       peek: { pinyin: false, hanviet: false, meaning: false },
       detailsOpen: false,
-      enterDir: null // 'next' | 'prev' | null
+      enterDir: null, // 'next' | 'prev' | null
+      checkpoint: null, // { milestoneIdx, questions: [{ word, options }], qIdx, feedback }
+      completedCheckpoints: []
     };
 
     function syncMobileChromeHeights() {
@@ -1730,7 +1818,8 @@
       }).join('');
     }
 
-    function navigate(view, { scrollTop = true } = {}) {
+    function navigate(view, { scrollTop = true, fromPopState = false } = {}) {
+      const prevView = currentView;
       if (currentView === 'quiz' && view !== 'quiz') {
         clearQuizAutoTimer();
       }
@@ -1741,6 +1830,9 @@
         } catch (e) {}
       }
       currentView = view;
+      if (!fromPopState && !handlingPopState && prevView !== view && view !== 'dashboard' && typeof history !== 'undefined' && typeof history.pushState === 'function') {
+        try { history.pushState({ hskView: view }, ''); } catch (e) {}
+      }
       if (view !== 'learn') {
         const tb = document.getElementById('learn-thumb-bar');
         if (tb) {
@@ -2253,12 +2345,15 @@
         .sort((a, b) => Number(a.level) - Number(b.level));
     }
 
-    function startDailyLesson(forceNew = false) {
-      if (!forceNew && state.activeSession && state.activeSession.wordIds && state.activeSession.wordIds.length > 0) {
+    function startDailyLesson(forceNew = false, customSize = null) {
+      if (!forceNew && !customSize && state.activeSession && state.activeSession.wordIds && state.activeSession.wordIds.length > 0) {
         navigate('learn');
+        const curId = state.activeSession.wordIds[state.activeSession.currentIndex || 0];
+        const curW = state.words.find(w => w.id === curId);
+        if (curW && !learnUiState.checkpoint) maybeAutoSpeakWord(curW.hanzi);
         return;
       }
-      const batchSize = state.settings.batchSize || 15;
+      const batchSize = customSize || state.settings.batchSize || 15;
       const levelFilter = state.settings.learnLevelFilter || 'auto';
       const unlearned = getUnlearnedPool(levelFilter).slice(0, batchSize);
 
@@ -2271,6 +2366,10 @@
         return;
       }
 
+      learnUiState.checkpoint = null;
+      learnUiState.completedCheckpoints = [];
+      learnUiState.wordId = null;
+
       state.activeSession = {
         type: 'learn',
         wordIds: unlearned.map(w => w.id),
@@ -2280,6 +2379,7 @@
       };
       saveState();
       navigate('learn');
+      maybeAutoSpeakWord(unlearned[0].hanzi);
     }
 
     function skipKnownInSession(wordId) {
@@ -2315,16 +2415,64 @@
       syncMobileChromeHeights();
     }
 
-    function stepLearnCard(delta) {
+    function buildLearnCheckpoint(milestoneIdx) {
+      if (!state.activeSession || !Array.isArray(state.activeSession.wordIds)) return null;
+      const sliceIds = state.activeSession.wordIds.slice(Math.max(0, milestoneIdx - 4), milestoneIdx + 1);
+      const recentWords = sliceIds.map(id => state.words.find(w => w.id === id)).filter(Boolean);
+      if (recentWords.length < 2) return null;
+      const sample = shuffleArr(recentWords).slice(0, Math.min(2, recentWords.length));
+      const questions = sample.map(w => {
+        const distractors = pickSmartDistractors(w, state.words, 'zh-to-vi');
+        return {
+          word: w,
+          options: shuffleArr([w, ...distractors])
+        };
+      });
+      return {
+        milestoneIdx,
+        questions,
+        qIdx: 0,
+        feedback: null
+      };
+    }
+
+    function stepLearnCard(delta, { bypassCheckpoint = false } = {}) {
       if (!state.activeSession || !Array.isArray(state.activeSession.wordIds) || state.activeSession.wordIds.length === 0) return;
-      const nextIdx = state.activeSession.currentIndex + delta;
-      if (nextIdx < 0 || nextIdx >= state.activeSession.wordIds.length) return;
+      const curIdx = state.activeSession.currentIndex;
+      const total = state.activeSession.wordIds.length;
+
+      // Trigger quick 2-question Mini Checkpoint after every 5 cards (e.g. card 5, 10, 15...) when enabled
+      if (
+        delta > 0 &&
+        !bypassCheckpoint &&
+        !learnUiState.checkpoint &&
+        state.settings.checkpointEvery5 !== false &&
+        (curIdx + 1) % 5 === 0 &&
+        curIdx + 1 < total &&
+        !learnUiState.completedCheckpoints.includes(curIdx)
+      ) {
+        const cp = buildLearnCheckpoint(curIdx);
+        if (cp) {
+          learnUiState.checkpoint = cp;
+          renderLearnView(document.getElementById('main-content'));
+          refreshIcons();
+          syncMobileChromeHeights();
+          maybeAutoSpeakWord(cp.questions[0].word.hanzi);
+          return;
+        }
+      }
+
+      const nextIdx = curIdx + delta;
+      if (nextIdx < 0 || nextIdx >= total) return;
+      learnUiState.checkpoint = null;
       learnUiState.enterDir = delta > 0 ? 'next' : 'prev';
       state.activeSession.currentIndex = nextIdx;
       saveState();
       renderLearnView(document.getElementById('main-content'));
       refreshIcons();
       syncMobileChromeHeights();
+      const nextWord = state.words.find(w => w.id === state.activeSession.wordIds[nextIdx]);
+      if (nextWord) maybeAutoSpeakWord(nextWord.hanzi);
     }
 
     function finishLearnSessionToQuiz() {
@@ -2385,8 +2533,8 @@
               <div class="ui-subbox p-3.5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="text-xs font-semibold text-ink-muted dark:text-slate-400">Số từ mỗi ca</span>
-                  <div class="flex gap-1.5">
-                    ${[10, 15, 20, 25].map(n => `
+                  <div class="flex flex-wrap gap-1.5">
+                    ${[5, 10, 15, 20, 25].map(n => `
                       <button type="button" data-batch-size="${n}" class="px-3 py-1.5 rounded-lg text-xs font-bold tabular-nums transition ${
                         batchSize === n ? 'bg-teal-600 text-white' : 'ui-btn-secondary'
                       }">${n}</button>
@@ -2410,6 +2558,11 @@
                   <button type="button" data-action="start-daily-lesson-new" class="flex-1 justify-center px-5 py-3 rounded-full sm:rounded-xl ui-btn-primary font-bold text-sm shadow-sm flex items-center gap-2">
                     <i data-lucide="play" class="w-4 h-4 fill-current"></i> Bắt đầu ca học (${nextBatchCount} từ)
                   </button>
+                  ${unlearnedTotal >= 5 && batchSize !== 5 ? `
+                    <button type="button" data-action="start-quick-5" class="px-4 py-3 rounded-full sm:rounded-xl ui-btn-secondary font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5">
+                      <i data-lucide="zap" class="w-4 h-4 text-teal-600 dark:text-teal-400"></i> Ca nhanh 5 từ (2p)
+                    </button>
+                  ` : ''}
                 ` : `
                   <button type="button" data-action="open-import" class="flex-1 justify-center px-5 py-3 rounded-full sm:rounded-xl ui-btn-primary font-bold text-sm shadow-sm flex items-center gap-2">
                     <i data-lucide="upload" class="w-4 h-4"></i> Nhập thêm từ vựng
@@ -2432,6 +2585,69 @@
         state.activeSession = null;
         saveState();
         renderLearnView(el);
+        return;
+      }
+
+      // Preload next card's audio in the background for zero-latency playback on swipe
+      if (session.currentIndex + 1 < session.wordIds.length) {
+        const nextWordObj = state.words.find(x => x.id === session.wordIds[session.currentIndex + 1]);
+        if (nextWordObj) preloadWordAudio(nextWordObj.hanzi);
+      }
+
+      // Render 5-Word Mini Checkpoint if active
+      if (learnUiState.checkpoint) {
+        const cp = learnUiState.checkpoint;
+        const cpQ = cp.questions[cp.qIdx];
+        const cpFb = cp.feedback;
+        const tbCp = document.getElementById('learn-thumb-bar');
+        if (tbCp) {
+          tbCp.classList.add('hidden');
+          tbCp.innerHTML = '';
+        }
+        el.innerHTML = `
+          <div class="max-w-xl mx-auto">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <div class="flex items-center gap-1.5 text-xs font-extrabold text-teal-700 dark:text-teal-300">
+                <i data-lucide="zap" class="w-4 h-4"></i>
+                <span>Nhắc nhớ nhanh 5 từ vừa học · ${cp.qIdx + 1}/${cp.questions.length}</span>
+              </div>
+              <button type="button" data-action="skip-checkpoint" class="px-3 py-1 rounded-full ui-btn-secondary text-xs font-semibold">Bỏ qua →</button>
+            </div>
+            <div id="learn-checkpoint-card" class="ui-card p-5 sm:p-7 text-center animate-fade">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted dark:text-slate-400">Chạm chọn nghĩa đúng để ghi nhớ sâu</div>
+              <button type="button" data-speak="${escapeHTML(cpQ.word.hanzi)}" class="mt-2 font-serif-hanzi text-5xl sm:text-6xl font-bold text-ink dark:text-white hover:text-cinnabar-600 transition mx-auto block">${escapeHTML(cpQ.word.hanzi)}</button>
+              <div class="mt-1.5 flex items-center justify-center gap-2">
+                <span class="text-base font-bold text-cinnabar-600 dark:text-cinnabar-400">${escapeHTML(cpQ.word.pinyin)}</span>
+                <button type="button" data-speak="${escapeHTML(cpQ.word.hanzi)}" class="p-1.5 rounded-full ui-btn-secondary"><i data-lucide="volume-2" class="w-3.5 h-3.5 text-cinnabar-600"></i></button>
+              </div>
+              <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
+                ${cpQ.options.map(opt => {
+                  let cls = 'bg-paper-subtle hover:bg-paper-warm dark:bg-ink-elevated dark:hover:bg-slate-800 border-paper-line dark:border-ink-border text-ink dark:text-white';
+                  if (cpFb) {
+                    if (opt.id === cpQ.word.id) cls = 'bg-jade-50 dark:bg-jade-900/50 border-jade-600 text-jade-800 dark:text-jade-200';
+                    else if (cpFb.chosenId === opt.id) cls = 'bg-rose-50 dark:bg-rose-950/45 border-rose-500 text-rose-700 dark:text-rose-200';
+                    else cls = 'opacity-45 bg-paper-subtle dark:bg-ink-elevated border-paper-line dark:border-ink-border';
+                  }
+                  return `
+                    <button type="button" data-checkpoint-choice="${escapeHTML(opt.id)}" ${cpFb ? 'disabled' : ''} class="min-h-[50px] px-3.5 py-2.5 rounded-2xl border font-semibold text-sm transition flex items-center justify-center text-center ${cls}">
+                      ${escapeHTML(opt.meaning)}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              ${cpFb && !cpFb.isCorrect ? `
+                <div class="mt-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-left flex items-center justify-between gap-2">
+                  <div class="text-xs">
+                    <div class="font-bold text-rose-700 dark:text-rose-300">Cần nhớ: <span class="font-hanzi text-sm">${escapeHTML(cpQ.word.hanzi)}</span> (${escapeHTML(cpQ.word.pinyin)})</div>
+                    <div class="text-ink dark:text-slate-100 font-semibold mt-0.5">${escapeHTML(cpQ.word.meaning)} · Hán Việt: ${escapeHTML(cpQ.word.hanviet || '—')}</div>
+                  </div>
+                  <button type="button" data-action="checkpoint-next" class="px-4 py-2 rounded-full ui-btn-primary text-xs font-bold shrink-0">Tiếp tục →</button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+        syncMobileChromeHeights();
         return;
       }
 
@@ -2470,13 +2686,27 @@
       el.innerHTML = `
         <div class="max-w-2xl mx-auto learn-thumb-clearance lg:pb-0">
           <!-- Compact Editorial Session Header -->
-          <div class="flex items-center justify-between gap-2 mb-1.5">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-sm sm:text-base font-extrabold text-ink dark:text-white">Học từ mới</span>
-              <span class="hidden sm:inline text-xs text-ink-muted dark:text-slate-400 tabular-nums">· Hôm nay ${todayLog.learned}/${dailyTarget} từ</span>
+          <div class="flex items-center justify-between gap-1.5 mb-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-sm sm:text-base font-extrabold text-ink dark:text-white truncate">Thẻ ${idx + 1}/${total}</span>
+              <button type="button" data-action="toggle-autospeak" aria-pressed="${s.autoSpeak !== false}" title="Tự động đọc chữ Hán khi sang thẻ mới" class="px-2 py-0.5 rounded-full text-[11px] font-bold border transition inline-flex items-center gap-1 shrink-0 ${
+                s.autoSpeak !== false
+                  ? 'bg-cinnabar-50 border-cinnabar-200 text-cinnabar-700 dark:bg-cinnabar-900/40 dark:border-cinnabar-700 dark:text-cinnabar-300'
+                  : 'ui-btn-secondary text-ink-muted'
+              }">
+                <i data-lucide="${s.autoSpeak !== false ? 'volume-2' : 'volume-x'}" class="w-3 h-3"></i>
+                <span>Tự đọc</span>
+              </button>
+              <button type="button" data-action="toggle-checkpoint5" aria-pressed="${s.checkpointEvery5 !== false}" title="Nhắc nhớ nhanh sau mỗi 5 từ" class="px-2 py-0.5 rounded-full text-[11px] font-bold border transition inline-flex items-center gap-1 shrink-0 ${
+                s.checkpointEvery5 !== false
+                  ? 'bg-jade-50 border-jade-200 text-jade-700 dark:bg-jade-900/40 dark:border-jade-700 dark:text-jade-300'
+                  : 'ui-btn-secondary text-ink-muted'
+              }">
+                <i data-lucide="zap" class="w-3 h-3"></i>
+                <span>Nhắc 5</span>
+              </button>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0 tabular-nums">
-              <span class="text-xs font-semibold text-ink-muted dark:text-slate-400">Thẻ ${idx + 1}/${total}</span>
+            <div class="flex items-center gap-1 shrink-0 tabular-nums">
               <!-- Mobile 1-tap speech speed cycler -->
               <button type="button" data-action="cycle-speech-rate" title="Chạm đổi tốc độ đọc" class="sm:hidden px-2 py-0.5 rounded-full text-[11px] font-bold ui-btn-secondary">
                 ${s.speechRate}x
@@ -2599,9 +2829,12 @@
               <div class="mt-2.5 sm:mt-3.5 p-3 sm:p-3.5 ui-subbox">
                 <div class="flex items-start justify-between gap-2">
                   <div class="font-hanzi text-base sm:text-lg font-medium text-ink dark:text-white leading-snug">${escapeHTML(word.example)}</div>
-                  <button type="button" data-speak="${escapeHTML(word.example)}" title="Nghe câu ví dụ (E)" class="shrink-0 px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 text-[11px] font-bold text-jade-700 dark:text-jade-300 border border-paper-line dark:border-ink-border inline-flex items-center gap-1">
-                    <i data-lucide="volume-2" class="w-3 h-3"></i> Nghe câu
-                  </button>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-speak-slow="${escapeHTML(word.example)}" title="Nghe chậm 0.65x từng âm tiết" class="px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 text-[11px] font-semibold text-ink-muted dark:text-slate-300 border border-paper-line dark:border-ink-border">0.65x</button>
+                    <button type="button" data-speak="${escapeHTML(word.example)}" title="Nghe câu ví dụ (E)" class="px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 text-[11px] font-bold text-jade-700 dark:text-jade-300 border border-paper-line dark:border-ink-border inline-flex items-center gap-1">
+                      <i data-lucide="volume-2" class="w-3 h-3"></i> Nghe câu
+                    </button>
+                  </div>
                 </div>
                 ${word.examplePinyin ? (
                   effPinyin
@@ -2834,6 +3067,7 @@
       const cardInner = document.getElementById('fc-card-inner');
       const controlsEl = document.getElementById('fc-action-controls');
       const wordId = fcState.queue[fcState.index];
+      const word = wordId ? state.words.find(w => w.id === wordId) : null;
       if (cardInner && controlsEl && wordId) {
         cardInner.classList.toggle('is-flipped', fcState.flipped);
         controlsEl.innerHTML = buildFlashcardControlsHTML(getWordProgress(wordId));
@@ -2841,6 +3075,9 @@
       } else {
         renderFlashcardView(document.getElementById('main-content'));
         refreshIcons();
+      }
+      if (fcState.flipped && word) {
+        maybeAutoSpeakWord(word.hanzi);
       }
     }
 
@@ -2902,6 +3139,10 @@
         }
         const p = getWordProgress(word.id);
         const m = fcState.currentCardMode;
+        if (fcState.index + 1 < fcState.queue.length) {
+          const nextFcW = state.words.find(x => x.id === fcState.queue[fcState.index + 1]);
+          if (nextFcW) preloadWordAudio(nextFcW.hanzi);
+        }
 
         let frontContent = '';
         if (m === 'zh-to-vi') {
@@ -2997,7 +3238,15 @@
               <h1 class="text-lg sm:text-2xl font-extrabold text-ink dark:text-white">Ôn tập Flashcard SRS</h1>
               <p class="text-xs text-ink-muted hidden sm:block">Lặp lại ngắt quãng thông minh · Tự động ưu tiên từ khó và sắp quên</p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-action="toggle-autospeak" aria-pressed="${state.settings.autoSpeak !== false}" title="Tự động đọc chữ Hán khi lật thẻ" class="px-2.5 py-1.5 rounded-full text-xs font-bold border transition inline-flex items-center gap-1 ${
+                state.settings.autoSpeak !== false
+                  ? 'bg-cinnabar-50 border-cinnabar-200 text-cinnabar-700 dark:bg-cinnabar-900/40 dark:border-cinnabar-700 dark:text-cinnabar-300'
+                  : 'ui-btn-secondary text-ink-muted'
+              }">
+                <i data-lucide="${state.settings.autoSpeak !== false ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5"></i>
+                <span>Tự đọc</span>
+              </button>
               <button type="button" data-action="toggle-fc-filters" class="sm:hidden px-3 py-1.5 rounded-full ui-btn-secondary text-xs font-semibold flex items-center gap-1.5">
                 <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-cinnabar-600 dark:text-cinnabar-400"></i>
                 <span>${fcState.showFiltersMobile ? 'Đóng lọc' : 'Bộ lọc'}</span>
@@ -3988,6 +4237,9 @@
         completedChars: []
       };
       navigate('quiz');
+      if (!handlingPopState && typeof history !== 'undefined' && typeof history.pushState === 'function') {
+        try { history.pushState({ hskView: 'quiz', quizActive: true }, ''); } catch (e) {}
+      }
       focusQuizTypeInput();
     }
 
@@ -4027,6 +4279,23 @@
       quizState.answers.push({ word, isCorrect, userAnswer, correctAnswer });
       if (setFeedback) {
         quizState.lastFeedback = { isCorrect, userAnswer, correctAnswer, word, chosenId };
+      }
+
+      // Mastery Loop: Automatically re-queue missed words at the end of Daily Lesson / Hard-Wrong quiz (up to 2 retries per word)
+      if (!isCorrect && (quizState.fromDailyLesson || quizState.mode === 'hard-wrong')) {
+        const existingRetries = quizState.questions.filter(item => item.word && item.word.id === word.id && item.isRetry).length;
+        if (existingRetries < 2) {
+          const distractors = pickSmartDistractors(word, state.words, 'zh-to-vi');
+          quizState.questions.push({
+            type: 'zh-to-vi',
+            word,
+            options: shuffleArr([word, ...distractors]),
+            sentenceTokens: [],
+            shuffledTokens: [],
+            endPunct: '。',
+            isRetry: true
+          });
+        }
       }
       saveState();
     }
@@ -4438,15 +4707,9 @@
         `;
       } else if (q.type === 'listen-type-zh' || q.type === 'type-pinyin') {
         const isZh = q.type === 'listen-type-zh';
-        const autoNextOn = !!state.settings.quizAutoNext;
         bodyHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="text-center mb-1">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">${isZh ? 'Nghe và nhập chữ Hán giản thể' : 'Nhập Pinyin của từ này'}</span>
-            <button type="button" data-action="quiz-toggle-autonext" class="px-3 py-1 rounded-full text-[11px] font-semibold border transition ${
-              autoNextOn
-                ? 'bg-jade-50 dark:bg-jade-900/40 border-jade-300 dark:border-jade-700 text-jade-700 dark:text-jade-300'
-                : 'ui-btn-secondary text-ink-muted'
-            }">⚡ Tự chuyển khi đúng: ${autoNextOn ? 'Bật' : 'Tắt'}</button>
           </div>
           <div class="text-center py-3">
             ${isZh ? `
@@ -4465,7 +4728,14 @@
               <div class="text-[11px] text-ink-muted mt-1">Hỗ trợ có dấu (nǐ hǎo), không dấu (nihao), thanh số (ni3hao3) & chữ v thay ü</div>
             `}
           </div>
-          <form id="quiz-type-form" class="mt-3 flex flex-col sm:flex-row gap-2.5 max-w-md mx-auto">
+          ${!isZh && !fb ? `
+            <div id="pinyin-tone-bar" class="mt-2 flex items-center gap-1 overflow-x-auto no-scrollbar py-1 max-w-md mx-auto">
+              ${['ü', 'ǖ', 'ǘ', 'ǚ', 'ǜ', 'ā', 'á', 'ǎ', 'à', 'ē', 'é', 'ě', 'è', 'ī', 'í', 'ǐ', 'ì', 'ō', 'ó', 'ǒ', 'ò', 'ū', 'ú', 'ǔ', 'ù'].map(ch => `
+                <button type="button" data-insert-py="${ch}" class="shrink-0 min-w-[32px] h-8 px-2 rounded-lg ui-btn-secondary font-bold text-sm flex items-center justify-center">${ch}</button>
+              `).join('')}
+            </div>
+          ` : ''}
+          <form id="quiz-type-form" class="mt-2.5 flex flex-col sm:flex-row gap-2 max-w-md mx-auto">
             <input id="quiz-type-input" type="text" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" ${fb ? 'disabled' : ''} placeholder="${isZh ? 'Gõ chữ Hán rồi nhấn Enter...' : 'Gõ Pinyin rồi nhấn Enter...'}" class="flex-1 px-4 py-3 rounded-2xl border border-paper-line dark:border-ink-border bg-white dark:bg-ink-elevated text-base font-semibold focus:outline-none focus:ring-2 focus:ring-cinnabar-500" />
             <button type="submit" ${fb ? 'disabled' : ''} class="px-6 py-3 rounded-full sm:rounded-2xl ui-btn-primary font-bold text-sm ${fb ? 'opacity-50' : ''}">Kiểm tra</button>
           </form>
@@ -4724,21 +4994,30 @@
 
       el.innerHTML = `
         <div class="max-w-2xl mx-auto">
-          <div class="flex items-center justify-between mb-2 tabular-nums">
-            <button type="button" data-action="quiz-exit" class="text-xs font-semibold text-ink-muted hover:text-ink dark:hover:text-white flex items-center gap-1">
-              <i data-lucide="arrow-left" class="w-4 h-4"></i> Thoát bài tập
+          <div class="flex items-center justify-between gap-2 mb-2 tabular-nums">
+            <button type="button" data-action="quiz-exit" class="text-xs font-semibold text-ink-muted hover:text-ink dark:hover:text-white flex items-center gap-1 shrink-0">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i> Thoát
             </button>
-            <span class="text-xs font-bold text-ink dark:text-slate-100">${q.type === 'matching' ? 'Lượt' : 'Câu'} ${quizState.index + 1} / ${totalQ}</span>
+            <div class="flex items-center gap-1.5 min-w-0">
+              ${q.isRetry ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-300 truncate">Củng cố từ sai</span>` : ''}
+              <button type="button" data-action="quiz-toggle-autonext" title="Tự chuyển sang câu kế tiếp khi trả lời đúng" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition shrink-0 ${
+                state.settings.quizAutoNext
+                  ? 'bg-jade-50 border-jade-300 text-jade-700 dark:bg-jade-900/40 dark:border-jade-700 dark:text-jade-300'
+                  : 'ui-btn-secondary text-ink-muted'
+              }">⚡ Tự qua: ${state.settings.quizAutoNext ? 'Bật' : 'Tắt'}</button>
+              <span class="text-xs font-bold text-ink dark:text-slate-100 shrink-0">${q.type === 'matching' ? 'Lượt' : 'Câu'} ${quizState.index + 1}/${totalQ}</span>
+            </div>
           </div>
-          <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mb-4">
+          <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mb-3.5">
             <div class="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 transition-all" style="width:${pct}%"></div>
           </div>
 
-          <div class="ui-card p-4 sm:p-7">
+          <div id="quiz-question-card" class="relative ui-card p-4 sm:p-7">
+            <div data-swipe-badge class="hidden pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-ink/90 dark:bg-cinnabar-600 text-white text-[11px] font-bold shadow-md whitespace-nowrap"></div>
             ${bodyHTML}
 
             ${fb && q.type !== 'matching' ? `
-              <div class="mt-5 p-4 rounded-2xl border ${fb.isCorrect ? 'bg-jade-50 dark:bg-jade-900/35 border-jade-200 dark:border-jade-800 text-jade-900 dark:text-jade-200' : 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="mt-4 p-3.5 sm:p-4 rounded-2xl border ${fb.isCorrect ? 'bg-jade-50 dark:bg-jade-900/35 border-jade-200 dark:border-jade-800 text-jade-900 dark:text-jade-200' : 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="text-sm space-y-1">
                   <div class="font-extrabold flex items-center gap-2 flex-wrap">
                     <span>${fb.isCorrect ? '✓ Chính xác!' : '✗ Chưa đúng'}</span>
@@ -4756,15 +5035,39 @@
                   <button type="button" data-speak="${escapeHTML(isSentenceMode && fb.word.example ? fb.word.example : fb.word.hanzi)}" class="px-3.5 py-2 rounded-full ui-btn-secondary font-semibold text-xs flex items-center gap-1">
                     <i data-lucide="volume-2" class="w-3.5 h-3.5 text-cinnabar-600"></i> ${isSentenceMode ? 'Nghe câu' : 'Nghe'}
                   </button>
-                  <button type="button" data-action="quiz-next" class="px-5 py-2 rounded-full ui-btn-primary font-bold text-xs">
-                    ${quizState.index + 1 < totalQ ? 'Câu tiếp theo →' : 'Xem kết quả'}
+                  <button type="button" data-action="quiz-next" class="flex-1 sm:flex-initial justify-center px-5 py-2 rounded-full ui-btn-primary font-bold text-xs flex items-center gap-1">
+                    <span>${quizState.index + 1 < totalQ ? 'Câu tiếp theo →' : 'Xem kết quả'}</span>
                   </button>
                 </div>
               </div>
+              <div class="sm:hidden mt-2 text-center text-[11px] text-ink-muted">Mẹo: Vuốt sang trái trên thẻ để qua câu tiếp theo</div>
             ` : ''}
           </div>
         </div>
       `;
+
+      // Prevent Pinyin tone helper buttons from stealing focus from mobile virtual keyboard
+      const toneBar = document.getElementById('pinyin-tone-bar');
+      if (toneBar) {
+        toneBar.addEventListener('pointerdown', (ev) => {
+          if (ev.target.closest('[data-insert-py]')) ev.preventDefault();
+        });
+      }
+
+      // Allow one-handed swipe-left on graded Quiz card to advance to next question
+      if (q.type !== 'handwriting') {
+        attachHorizontalSwipe('quiz-question-card', {
+          canSwipeLeft: () => Boolean(quizState.lastFeedback || quizState.matchChecked),
+          canSwipeRight: () => false,
+          leftHint: quizState.index + 1 < totalQ ? 'Câu tiếp theo →' : 'Xem kết quả →',
+          onSwipeLeft: () => {
+            if (quizState.lastFeedback || quizState.matchChecked) {
+              hapticTap(10);
+              advanceQuizQuestion();
+            }
+          }
+        });
+      }
 
       // Attach IME composition guard & automatic focus for continuous typing modes
       const typeInp = document.getElementById('quiz-type-input');
@@ -5188,14 +5491,20 @@
               </div>
             </div>
 
-            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              ${statusOptions.map(st => `
-                <button type="button" data-vocab-status="${st.id}" class="px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-                  vocabFilter.status === st.id
-                    ? 'bg-jade-50 text-jade-800 border border-jade-300 dark:bg-jade-900/45 dark:border-jade-700 dark:text-jade-200'
-                    : 'bg-paper-subtle/80 dark:bg-slate-800/70 text-ink-muted dark:text-slate-400 border border-transparent'
-                }">${st.label}</button>
-              `).join('')}
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                ${statusOptions.map(st => `
+                  <button type="button" data-vocab-status="${st.id}" class="px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition ${
+                    vocabFilter.status === st.id
+                      ? 'bg-jade-50 text-jade-800 border border-jade-300 dark:bg-jade-900/45 dark:border-jade-700 dark:text-jade-200'
+                      : 'bg-paper-subtle/80 dark:bg-slate-800/70 text-ink-muted dark:text-slate-400 border border-transparent'
+                  }">${st.label}</button>
+                `).join('')}
+              </div>
+              <button id="vocab-drill-btn" type="button" data-action="vocab-practice-filtered" ${filtered.length === 0 ? 'disabled' : ''} title="Luyện kiểm tra các từ đang hiển thị theo bộ lọc" class="px-3 py-1 rounded-full ui-btn-primary text-[11px] sm:text-xs font-bold shrink-0 flex items-center gap-1 disabled:opacity-40 tabular-nums">
+                <i data-lucide="play" class="w-3 h-3 fill-current"></i>
+                <span>Luyện (<span id="vocab-drill-count">${Math.min(20, filtered.length)}</span>)</span>
+              </button>
             </div>
           </div>
 
@@ -5215,6 +5524,10 @@
           const nextFiltered = getFilteredWords();
           const countEl = document.getElementById('vocab-result-count');
           if (countEl) countEl.textContent = nextFiltered.length;
+          const drillCountEl = document.getElementById('vocab-drill-count');
+          if (drillCountEl) drillCountEl.textContent = Math.min(20, nextFiltered.length);
+          const drillBtnEl = document.getElementById('vocab-drill-btn');
+          if (drillBtnEl) drillBtnEl.disabled = nextFiltered.length === 0;
           const listEl = document.getElementById('vocab-results-container');
           if (listEl) {
             listEl.innerHTML = buildVocabListHTML(nextFiltered);
@@ -5867,6 +6180,28 @@
             </div>
           </div>
 
+          <!-- Install Standalone Mobile App & Offline Readiness Card -->
+          <div class="ui-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-xl bg-cinnabar-50 dark:bg-cinnabar-900/35 text-cinnabar-600 dark:text-cinnabar-400 flex items-center justify-center shrink-0">
+                <i data-lucide="smartphone" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <div class="font-bold text-sm text-ink dark:text-white flex items-center gap-2 flex-wrap">
+                  <span>Ứng dụng Di động & Học Offline</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-jade-50 border border-jade-200 dark:bg-jade-900/40 dark:border-jade-800 text-jade-700 dark:text-jade-300">${isStandalonePWA ? 'Đã cài App' : 'Sẵn sàng Offline'}</span>
+                </div>
+                <p class="text-xs text-ink-muted dark:text-slate-400 mt-0.5">Thêm ra Màn hình chính để mở toàn màn hình, có lối tắt vào thẳng bài học và tự động lưu đệm học mượt ngay cả khi tắt mạng.</p>
+              </div>
+            </div>
+            ${!isStandalonePWA ? `
+              <button type="button" data-action="install-pwa" class="px-4 py-2.5 rounded-full ui-btn-primary text-xs font-bold shrink-0 flex items-center justify-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>${deferredInstallPrompt ? 'Cài đặt ngay' : 'Cách cài ra màn hình'}</span>
+              </button>
+            ` : ''}
+          </div>
+
           <!-- Audio & Mobile Settings (iPhone & Samsung S22+ Optimized) -->
           <div class="ui-card p-4 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -6015,7 +6350,7 @@
     // =========================================================================
     document.addEventListener('click', (e) => {
       // Suppress accidental ghost tap inside swipeable card right after finger lift, without ever blocking programmatic or external clicks
-      if (e.isTrusted && Date.now() - lastSwipeAt < 250 && e.target && typeof e.target.closest === 'function' && e.target.closest('#learn-swipe-card, #fc-swipe-wrap')) {
+      if (e.isTrusted && Date.now() - lastSwipeAt < 250 && e.target && typeof e.target.closest === 'function' && e.target.closest('#learn-swipe-card, #fc-swipe-wrap, #quiz-question-card')) {
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -6046,6 +6381,14 @@
       if (speakText) {
         e.stopPropagation();
         speakChinese(speakText);
+        focusQuizTypeInput();
+        return;
+      }
+      const speakSlowText = btn.getAttribute('data-speak-slow');
+      if (speakSlowText) {
+        e.stopPropagation();
+        hapticTap(8);
+        speakChinese(speakSlowText, 0.65);
         focusQuizTypeInput();
         return;
       }
@@ -6287,12 +6630,60 @@
         return;
       }
 
+      // 5-Word Mini Checkpoint choice click
+      const cpChoiceId = btn.getAttribute('data-checkpoint-choice');
+      if (cpChoiceId && learnUiState.checkpoint && !learnUiState.checkpoint.feedback) {
+        const cp = learnUiState.checkpoint;
+        const cpQ = cp.questions[cp.qIdx];
+        const isRight = cpChoiceId === cpQ.word.id;
+        hapticTap(isRight ? 10 : 22);
+        cp.feedback = { isCorrect: isRight, chosenId: cpChoiceId };
+        if (!isRight) speakChinese(cpQ.word.hanzi);
+        renderLearnView(document.getElementById('main-content'));
+        refreshIcons();
+        if (isRight) {
+          setTimeout(() => {
+            if (currentView !== 'learn' || !learnUiState.checkpoint || learnUiState.checkpoint !== cp) return;
+            if (cp.qIdx + 1 < cp.questions.length) {
+              cp.qIdx += 1;
+              cp.feedback = null;
+              renderLearnView(document.getElementById('main-content'));
+              refreshIcons();
+              maybeAutoSpeakWord(cp.questions[cp.qIdx].word.hanzi);
+            } else {
+              learnUiState.completedCheckpoints.push(cp.milestoneIdx);
+              learnUiState.checkpoint = null;
+              stepLearnCard(1, { bypassCheckpoint: true });
+            }
+          }, 380);
+        }
+        return;
+      }
+
+      // Insert Pinyin tone vowel at cursor without losing virtual keyboard focus
+      const insertPy = btn.getAttribute('data-insert-py');
+      if (insertPy) {
+        const inp = document.getElementById('quiz-type-input');
+        if (inp && !inp.disabled) {
+          hapticTap(6);
+          const start = typeof inp.selectionStart === 'number' ? inp.selectionStart : inp.value.length;
+          const end = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : inp.value.length;
+          inp.value = inp.value.slice(0, start) + insertPy + inp.value.slice(end);
+          try {
+            inp.focus({ preventScroll: true });
+            inp.setSelectionRange(start + insertPy.length, start + insertPy.length);
+          } catch (e) {}
+        }
+        return;
+      }
+
       // Quiz choice answer
       const choiceId = btn.getAttribute('data-quiz-choice');
       if (choiceId && quizState.active && !quizState.lastFeedback) {
         const q = quizState.questions[quizState.index];
         const chosen = q.options.find(o => o.id === choiceId);
         const isCorrect = choiceId === q.word.id;
+        hapticTap(isCorrect ? 10 : 20);
         const correctLabel = q.type === 'fill-blank'
           ? (q.word.example || q.word.hanzi)
           : (q.type === 'vi-to-zh' ? q.word.hanzi : (q.type === 'zh-to-py' ? q.word.pinyin : q.word.meaning));
@@ -6300,6 +6691,14 @@
         recordQuizAnswer(q.word, isCorrect, userLabel, correctLabel, { chosenId: choiceId });
         renderQuizView(document.getElementById('main-content'));
         refreshIcons();
+        if (isCorrect && state.settings.quizAutoNext) {
+          const curIdx = quizState.index;
+          quizState.autoNextTimer = setTimeout(() => {
+            if (currentView === 'quiz' && quizState.active && !quizState.finished && quizState.index === curIdx && quizState.lastFeedback) {
+              advanceQuizQuestion();
+            }
+          }, 650);
+        }
         return;
       }
 
@@ -6569,9 +6968,88 @@
         case 'start-daily-lesson-new':
           startDailyLesson(true);
           break;
+        case 'start-quick-5':
+          startDailyLesson(true, 5);
+          break;
+        case 'toggle-autospeak':
+          hapticTap(8);
+          state.settings.autoSpeak = state.settings.autoSpeak === false ? true : false;
+          saveState();
+          showToast(state.settings.autoSpeak ? 'Đã bật tự động phát âm khi qua thẻ' : 'Đã tắt tự động phát âm', 'info');
+          navigate(currentView, { scrollTop: false, fromPopState: true });
+          break;
+        case 'toggle-checkpoint5':
+          hapticTap(8);
+          state.settings.checkpointEvery5 = state.settings.checkpointEvery5 === false ? true : false;
+          saveState();
+          showToast(state.settings.checkpointEvery5 ? 'Đã bật Nhắc nhớ nhanh sau mỗi 5 từ' : 'Đã tắt Nhắc nhớ sau mỗi 5 từ', 'info');
+          renderLearnView(document.getElementById('main-content'));
+          refreshIcons();
+          break;
+        case 'skip-checkpoint':
+          if (learnUiState.checkpoint) {
+            const mIdx = learnUiState.checkpoint.milestoneIdx;
+            learnUiState.completedCheckpoints.push(mIdx);
+            learnUiState.checkpoint = null;
+            stepLearnCard(1, { bypassCheckpoint: true });
+          }
+          break;
+        case 'checkpoint-next':
+          if (learnUiState.checkpoint) {
+            const cp = learnUiState.checkpoint;
+            if (cp.qIdx + 1 < cp.questions.length) {
+              cp.qIdx += 1;
+              cp.feedback = null;
+              renderLearnView(document.getElementById('main-content'));
+              refreshIcons();
+              maybeAutoSpeakWord(cp.questions[cp.qIdx].word.hanzi);
+            } else {
+              learnUiState.completedCheckpoints.push(cp.milestoneIdx);
+              learnUiState.checkpoint = null;
+              stepLearnCard(1, { bypassCheckpoint: true });
+            }
+          }
+          break;
+        case 'vocab-practice-filtered': {
+          const filteredWords = getFilteredWords();
+          if (filteredWords.length === 0) {
+            showToast('Không có từ nào khớp bộ lọc hiện tại.', 'warning');
+            break;
+          }
+          const ids = shuffleArr(filteredWords).slice(0, 20).map(w => w.id);
+          startQuiz({ mode: 'random-learned', count: ids.length, wordIds: ids });
+          break;
+        }
+        case 'install-pwa': {
+          if (deferredInstallPrompt) {
+            const p = deferredInstallPrompt;
+            deferredInstallPrompt = null;
+            p.prompt();
+            p.userChoice.catch(() => {});
+          } else {
+            openModal('Cài HSK MASTER 3.0 ra Màn hình chính', `
+              <div class="space-y-3 text-xs sm:text-sm text-ink dark:text-slate-200">
+                <div class="p-3.5 ui-subbox space-y-1.5">
+                  <div class="font-bold text-ink dark:text-white">📱 Trên iPhone / iPad (Safari):</div>
+                  <div>1. Chạm biểu tượng <b>Chia sẻ</b> (ô vuông có mũi tên hướng lên) ở thanh dưới cùng Safari.</div>
+                  <div>2. Chọn <b>Thêm vào Màn hình chính (Add to Home Screen)</b> → nhấn <b>Thêm</b>.</div>
+                </div>
+                <div class="p-3.5 ui-subbox space-y-1.5">
+                  <div class="font-bold text-ink dark:text-white">🤖 Trên Samsung S22+ / Android (Chrome / Samsung Internet):</div>
+                  <div>1. Chạm biểu tượng menu <b>⋮</b> hoặc <b>≡</b> của trình duyệt.</div>
+                  <div>2. Chọn <b>Cài đặt ứng dụng</b> hoặc <b>Thêm vào Màn hình chính</b>.</div>
+                </div>
+                <p class="text-xs text-ink-muted dark:text-slate-400">Sau khi cài, ứng dụng mở toàn màn hình không vướng thanh địa chỉ và tự lưu đệm để học mượt ngay cả khi không có mạng.</p>
+              </div>
+            `);
+          }
+          break;
+        }
         case 'cancel-learn-session':
           state.activeSession = null;
           learnUiState.wordId = null;
+          learnUiState.checkpoint = null;
+          learnUiState.completedCheckpoints = [];
           saveState();
           renderLearnView(document.getElementById('main-content'));
           refreshIcons();
@@ -7128,13 +7606,123 @@
       }
     });
 
-    // Close modal on backdrop click
+    // Close modal on backdrop click & support one-handed mobile pull-down-to-dismiss
     document.getElementById('modal-overlay').addEventListener('click', (e) => {
       if (e.target.id === 'modal-overlay') closeModal();
     });
 
+    (function setupMobileErgonomicsAndHistory() {
+      const modalCard = document.getElementById('modal-card');
+      const modalBody = document.getElementById('modal-body');
+      let sheetStartY = 0;
+      let sheetStartX = 0;
+      let sheetDragging = false;
+      let sheetDeltaY = 0;
+
+      if (modalCard) {
+        modalCard.addEventListener('touchstart', (e) => {
+          if (window.innerWidth >= 640 || !e.touches || e.touches.length !== 1) return;
+          const inBody = e.target && typeof e.target.closest === 'function' && e.target.closest('#modal-body');
+          if (inBody && modalBody && modalBody.scrollTop > 0) return;
+          if (e.target && typeof e.target.closest === 'function' && e.target.closest('#modal-hanzi-writer')) return;
+          sheetStartY = e.touches[0].clientY;
+          sheetStartX = e.touches[0].clientX;
+          sheetDragging = true;
+          sheetDeltaY = 0;
+          modalCard.style.transition = 'none';
+        }, { passive: true });
+
+        modalCard.addEventListener('touchmove', (e) => {
+          if (!sheetDragging || !e.touches || e.touches.length !== 1) return;
+          const dy = e.touches[0].clientY - sheetStartY;
+          const dx = e.touches[0].clientX - sheetStartX;
+          if (dy <= 0 || Math.abs(dx) > dy) {
+            if (dy < -8) sheetDragging = false;
+            return;
+          }
+          sheetDeltaY = dy;
+          modalCard.style.transform = `translate3d(0, ${Math.round(dy)}px, 0)`;
+        }, { passive: true });
+
+        const finishSheetDrag = () => {
+          if (!sheetDragging) return;
+          sheetDragging = false;
+          if (sheetDeltaY >= 70) {
+            hapticTap(10);
+            closeModal();
+          } else {
+            modalCard.style.transition = 'transform 180ms ease-out';
+            modalCard.style.transform = 'translate3d(0, 0, 0)';
+          }
+          sheetDeltaY = 0;
+        };
+        modalCard.addEventListener('touchend', finishSheetDrag, { passive: true });
+        modalCard.addEventListener('touchcancel', finishSheetDrag, { passive: true });
+      }
+
+      // Mobile Virtual Keyboard awareness (hides bottom nav & frees screen space while typing)
+      const isTextInputEl = (el) => !!(el && typeof el.matches === 'function' &&
+        el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), textarea'));
+
+      document.addEventListener('focusin', (e) => {
+        if (window.innerWidth < 1024 && isTextInputEl(e.target)) {
+          document.documentElement.classList.add('kb-open');
+          syncMobileChromeHeights();
+        }
+      });
+      document.addEventListener('focusout', () => {
+        setTimeout(() => {
+          if (!isTextInputEl(document.activeElement)) {
+            document.documentElement.classList.remove('kb-open');
+            syncMobileChromeHeights();
+          }
+        }, 90);
+      });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => {
+          if (window.innerWidth < 1024 && window.visualViewport.height < window.innerHeight * 0.78) {
+            document.documentElement.classList.add('kb-open');
+          } else if (!isTextInputEl(document.activeElement)) {
+            document.documentElement.classList.remove('kb-open');
+          }
+        }, { passive: true });
+      }
+
+      // Android / iOS Back-gesture guard: close modal -> exit active quiz -> return to dashboard before leaving app
+      window.addEventListener('popstate', () => {
+        handlingPopState = true;
+        try {
+          const overlay = document.getElementById('modal-overlay');
+          if (overlay && !overlay.classList.contains('hidden')) {
+            closeModal();
+            return;
+          }
+          if (currentView === 'learn' && learnUiState.checkpoint) {
+            learnUiState.checkpoint = null;
+            renderLearnView(document.getElementById('main-content'));
+            refreshIcons();
+            syncMobileChromeHeights();
+            return;
+          }
+          if (currentView === 'quiz' && quizState.active && !quizState.finished) {
+            clearQuizAutoTimer();
+            quizState.active = false;
+            renderQuizView(document.getElementById('main-content'));
+            refreshIcons();
+            showToast('Đã quay lại danh sách bài luyện tập.', 'info');
+            return;
+          }
+          if (currentView !== 'dashboard') {
+            navigate('dashboard', { fromPopState: true });
+          }
+        } finally {
+          handlingPopState = false;
+        }
+      });
+    })();
+
     // =========================================================================
-    // 17. ASYNC BOOTSTRAP (IndexedDB init + localStorage auto-migration)
+    // 17. ASYNC BOOTSTRAP (IndexedDB init + localStorage auto-migration + PWA SW)
     // =========================================================================
     async function bootApp() {
       const db = await openIDB();
@@ -7151,7 +7739,25 @@
       }
       applyTheme();
       detectZhVoice();
-      navigate('dashboard');
+
+      // Support PWA app-icon shortcut deep links (?view=learn|flashcard|audio|quiz|vocab)
+      let initialView = 'dashboard';
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const requested = params.get('view');
+        if (requested && ['dashboard', 'learn', 'flashcard', 'audio', 'quiz', 'vocab', 'schedule', 'stats', 'profile'].includes(requested)) {
+          initialView = requested;
+        }
+        if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+          history.replaceState({ hskView: initialView }, '', window.location.pathname + window.location.hash);
+        }
+      } catch (e) {}
+      navigate(initialView);
+
+      // Register Offline Service Worker (sw.js)
+      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
 
       // Keep --mobile-nav-h and --thumb-bar-h in sync with actual rendered heights (handles iOS safe-area & S22+ font scaling)
       syncMobileChromeHeights();
