@@ -1,5 +1,5 @@
 // HSK MASTER 3.0 — Offline-First Mobile Learning Service Worker
-const CACHE_VERSION = 'hsk-master-3-v3';
+const CACHE_VERSION = 'hsk-master-3-v4';
 const APP_SHELL = [
   './',
   './index.html',
