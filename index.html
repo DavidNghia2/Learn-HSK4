@@ -215,6 +215,12 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+    .line-clamp-3 {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
 
     /* Smooth horizontal swipe surface & directional card transitions */
     .swipe-surface {
@@ -1747,16 +1753,22 @@
       completedCheckpoints: []
     };
 
-    function formatCompactGloss(rawMeaning, maxChars = 56) {
+    function formatCompactGloss(rawMeaning, maxChars = 84) {
       let s = String(rawMeaning || '').trim();
       if (!s) return '—';
-      // Strip verbose encyclopedia grammar notes (>22 chars in parens) while keeping short helpful cues like "(vé)", "(số 8)"
-      s = s.replace(/\s*\([^()]{22,}\)/g, '').replace(/\s*\([^()]{22,}\)/g, '').replace(/\s{2,}/g, ' ').trim();
+      // Strip only lengthy encyclopedia grammar essays (>38 chars in parens) while preserving helpful cues like "(kính trọng)", "(trang trọng)", "(vé)"
+      s = s.replace(/\s*\([^()]{38,}\)/g, '').replace(/\s*\([^()]{38,}\)/g, '').replace(/\s{2,}/g, ' ').trim();
       const parts = s.split(/\s*;\s*/).map(p => p.replace(/^[,;\s]+|[,;\s]+$/g, '').trim()).filter(Boolean);
-      let concise = parts.slice(0, 3).join('; ');
+      let concise = parts.slice(0, 4).join('; ');
       if (!concise) concise = String(rawMeaning || '').replace(/^\(|\)$/g, '').trim();
       if (concise.length > maxChars) {
-        concise = concise.slice(0, maxChars - 1).replace(/[;,\s]+$/, '') + '…';
+        let cut = concise.slice(0, maxChars);
+        // Never slice in the middle of a Vietnamese word — step back cleanly to last space/punctuation boundary
+        const lastBreak = Math.max(cut.lastIndexOf('; '), cut.lastIndexOf(', '), cut.lastIndexOf(' '));
+        if (lastBreak > Math.floor(maxChars * 0.55)) {
+          cut = cut.slice(0, lastBreak);
+        }
+        concise = cut.replace(/[;,\s(\-]+$/, '') + '…';
       }
       return concise;
     }
@@ -2680,8 +2692,8 @@
                     else cls = 'opacity-45 bg-paper-subtle dark:bg-ink-elevated border-paper-line dark:border-ink-border';
                   }
                   return `
-                    <button type="button" data-checkpoint-choice="${escapeHTML(opt.id)}" ${cpFb ? 'disabled' : ''} class="min-h-[46px] px-3.5 py-2 rounded-2xl border font-semibold text-sm transition flex items-center justify-center text-center ${cls}">
-                      <span class="line-clamp-2">${escapeHTML(formatCompactGloss(opt.meaning, 58))}</span>
+                    <button type="button" data-checkpoint-choice="${escapeHTML(opt.id)}" ${cpFb ? 'disabled' : ''} class="min-h-[48px] px-3.5 py-2.5 rounded-2xl border font-semibold text-sm transition flex items-center justify-center text-center ${cls}">
+                      <span class="line-clamp-3 leading-snug">${escapeHTML(formatCompactGloss(opt.meaning, 84))}</span>
                     </button>
                   `;
                 }).join('')}
@@ -2690,7 +2702,7 @@
                 <div class="mt-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-left flex items-center justify-between gap-2">
                   <div class="text-xs">
                     <div class="font-bold text-rose-700 dark:text-rose-300">Cần nhớ: <span class="font-hanzi text-sm">${escapeHTML(cpQ.word.hanzi)}</span> (${escapeHTML(cpQ.word.pinyin)})</div>
-                    <div class="text-ink dark:text-slate-100 font-semibold mt-0.5">${escapeHTML(formatCompactGloss(cpQ.word.meaning, 72))} · Hán Việt: ${escapeHTML(cpQ.word.hanviet || '—')}</div>
+                    <div class="text-ink dark:text-slate-100 font-semibold mt-0.5">${escapeHTML(cpQ.word.meaning)} · Hán Việt: ${escapeHTML(cpQ.word.hanviet || '—')}</div>
                   </div>
                   <button type="button" data-action="checkpoint-next" class="px-4 py-2 rounded-full ui-btn-primary text-xs font-bold shrink-0">Tiếp tục →</button>
                 </div>
@@ -2706,7 +2718,7 @@
               <div class="max-w-2xl mx-auto flex items-center justify-between gap-2.5 pb-1">
                 <div class="min-w-0 text-xs">
                   <div class="font-extrabold text-rose-700 dark:text-rose-300 truncate">✗ Cần nhớ: <span class="font-hanzi text-sm">${escapeHTML(cpQ.word.hanzi)}</span> (${escapeHTML(cpQ.word.pinyin)})</div>
-                  <div class="font-semibold text-ink dark:text-slate-100 line-clamp-2">${escapeHTML(formatCompactGloss(cpQ.word.meaning, 65))}</div>
+                  <div class="font-semibold text-ink dark:text-slate-100 line-clamp-3">${escapeHTML(formatCompactGloss(cpQ.word.meaning, 96))}</div>
                 </div>
                 <button type="button" data-action="checkpoint-next" class="px-5 py-2.5 rounded-full ui-btn-primary text-xs font-bold shrink-0 shadow-sm">Tiếp tục →</button>
               </div>
@@ -3097,7 +3109,7 @@
     function buildFlashcardControlsHTML(p) {
       if (!fcState.flipped) {
         return `
-          <button type="button" data-action="fc-flip" class="w-full min-h-[46px] py-2.5 sm:py-3 rounded-full sm:rounded-2xl ui-btn-primary font-bold text-sm shadow-sm">
+          <button type="button" data-action="fc-flip" class="w-full min-h-[48px] py-3 rounded-full sm:rounded-2xl ui-btn-primary font-bold text-sm shadow-sm">
             Lật thẻ xem đáp án <span class="hidden sm:inline opacity-75">(Space)</span>
           </button>
         `;
@@ -3107,25 +3119,25 @@
       const nextGood = computeNextInterval(p, 'good');
       const nextEasy = computeNextInterval(p, 'easy');
       return `
-        <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
-          <button type="button" data-fc-rate="again" class="min-h-[50px] sm:min-h-[56px] px-1.5 py-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 transition">
-            <div class="font-bold text-xs sm:text-sm leading-tight"><span class="sm:hidden">Quên</span><span class="hidden sm:inline">Quên rồi <span class="text-[10px] opacity-60">[1]</span></span></div>
-            <div class="text-[10px] sm:text-[11px] opacity-80 tabular-nums mt-0.5">${nextAgain.label}</div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button type="button" data-fc-rate="again" class="min-h-[52px] sm:min-h-[56px] p-2 sm:p-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 transition">
+            <div class="font-bold text-sm leading-tight">Quên rồi <span class="hidden sm:inline text-[10px] opacity-60">[1]</span></div>
+            <div class="text-[11px] opacity-80 tabular-nums mt-0.5">${nextAgain.label}</div>
           </button>
-          <button type="button" data-fc-rate="hard" class="min-h-[50px] sm:min-h-[56px] px-1.5 py-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/45 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 transition">
-            <div class="font-bold text-xs sm:text-sm leading-tight">Khó <span class="hidden sm:inline text-[10px] opacity-60">[2]</span></div>
-            <div class="text-[10px] sm:text-[11px] opacity-80 tabular-nums mt-0.5">${nextHard.label}</div>
+          <button type="button" data-fc-rate="hard" class="min-h-[52px] sm:min-h-[56px] p-2 sm:p-2.5 rounded-2xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/45 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 transition">
+            <div class="font-bold text-sm leading-tight">Khó <span class="hidden sm:inline text-[10px] opacity-60">[2]</span></div>
+            <div class="text-[11px] opacity-80 tabular-nums mt-0.5">${nextHard.label}</div>
           </button>
-          <button type="button" data-fc-rate="good" class="min-h-[50px] sm:min-h-[56px] px-1.5 py-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-jade-50 hover:bg-jade-100 dark:bg-jade-900/40 border border-jade-200 dark:border-jade-800 text-jade-700 dark:text-jade-300 transition">
-            <div class="font-bold text-xs sm:text-sm leading-tight"><span class="sm:hidden">Nhớ</span><span class="hidden sm:inline">Nhớ được <span class="text-[10px] opacity-60">[3]</span></span></div>
-            <div class="text-[10px] sm:text-[11px] opacity-80 tabular-nums mt-0.5">${nextGood.label}</div>
+          <button type="button" data-fc-rate="good" class="min-h-[52px] sm:min-h-[56px] p-2 sm:p-2.5 rounded-2xl bg-jade-50 hover:bg-jade-100 dark:bg-jade-900/40 border border-jade-200 dark:border-jade-800 text-jade-700 dark:text-jade-300 transition">
+            <div class="font-bold text-sm leading-tight">Nhớ được <span class="hidden sm:inline text-[10px] opacity-60">[3]</span></div>
+            <div class="text-[11px] opacity-80 tabular-nums mt-0.5">${nextGood.label}</div>
           </button>
-          <button type="button" data-fc-rate="easy" class="min-h-[50px] sm:min-h-[56px] px-1.5 py-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-jade-600 hover:bg-jade-700 text-white border border-jade-600 transition">
-            <div class="font-bold text-xs sm:text-sm leading-tight">Rất dễ <span class="hidden sm:inline text-[10px] opacity-75">[4]</span></div>
-            <div class="text-[10px] sm:text-[11px] opacity-90 tabular-nums mt-0.5">${nextEasy.label}</div>
+          <button type="button" data-fc-rate="easy" class="min-h-[52px] sm:min-h-[56px] p-2 sm:p-2.5 rounded-2xl bg-jade-600 hover:bg-jade-700 text-white border border-jade-600 transition">
+            <div class="font-bold text-sm leading-tight">Rất dễ <span class="hidden sm:inline text-[10px] opacity-75">[4]</span></div>
+            <div class="text-[11px] opacity-90 tabular-nums mt-0.5">${nextEasy.label}</div>
           </button>
         </div>
-        <div class="sm:hidden mt-1.5 text-center text-[10px] text-ink-muted">← Vuốt trái: Quên · Vuốt phải: Nhớ →</div>
+        <div class="sm:hidden mt-1.5 text-center text-[11px] text-ink-muted">← Vuốt trái: Quên rồi · Vuốt phải: Nhớ được →</div>
       `;
     }
 
@@ -3216,7 +3228,7 @@
         if (m === 'zh-to-vi') {
           frontContent = `
             <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted dark:text-slate-400 mb-1.5">Nhìn chữ Hán đoán nghĩa</span>
-            <div class="font-serif-hanzi text-5xl sm:text-7xl font-bold text-ink dark:text-white my-2 sm:my-3">${escapeHTML(word.hanzi)}</div>
+            <div class="font-serif-hanzi text-6xl sm:text-7xl font-bold text-ink dark:text-white my-2 sm:my-3">${escapeHTML(word.hanzi)}</div>
             <button type="button" data-speak="${escapeHTML(word.hanzi)}" class="mt-1.5 px-3.5 py-1.5 rounded-full ui-btn-secondary text-xs font-semibold inline-flex items-center gap-1.5">
               <i data-lucide="volume-2" class="w-3.5 h-3.5 text-cinnabar-600 dark:text-cinnabar-400"></i> Nghe phát âm
             </button>
@@ -3224,14 +3236,14 @@
         } else if (m === 'vi-to-zh') {
           frontContent = `
             <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted dark:text-slate-400 mb-1.5">Nhìn nghĩa đoán chữ Hán</span>
-            <div class="text-xl sm:text-4xl font-extrabold text-ink dark:text-white my-2 sm:my-4 line-clamp-2">${escapeHTML(formatCompactGloss(word.meaning, 84))}</div>
+            <div class="text-xl sm:text-4xl font-extrabold text-ink dark:text-white my-2 sm:my-4 line-clamp-3 leading-snug">${escapeHTML(formatCompactGloss(word.meaning, 128))}</div>
             <div class="text-xs font-medium text-ink-muted">${escapeHTML(word.pos)} · Hán Việt: ${escapeHTML(word.hanviet)}</div>
           `;
         } else if (m === 'zh-to-py') {
           frontContent = `
             <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted dark:text-slate-400 mb-1.5">Nhìn chữ Hán đoán Pinyin</span>
-            <div class="font-serif-hanzi text-5xl sm:text-7xl font-bold text-ink dark:text-white my-2 sm:my-4">${escapeHTML(word.hanzi)}</div>
-            <div class="text-xs sm:text-sm text-ink-muted line-clamp-2">${escapeHTML(formatCompactGloss(word.meaning, 72))}</div>
+            <div class="font-serif-hanzi text-6xl sm:text-7xl font-bold text-ink dark:text-white my-2 sm:my-4">${escapeHTML(word.hanzi)}</div>
+            <div class="text-xs sm:text-sm text-ink-muted line-clamp-3">${escapeHTML(formatCompactGloss(word.meaning, 115))}</div>
           `;
         } else {
           frontContent = `
@@ -3255,9 +3267,9 @@
 
           <div id="fc-swipe-wrap" class="perspective-1000 relative">
             <div data-swipe-badge class="hidden pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-ink/90 dark:bg-cinnabar-600 text-white text-[11px] font-bold shadow-md whitespace-nowrap"></div>
-            <div id="fc-card-inner" class="flip-card-inner min-h-[242px] sm:min-h-[345px] ${fcState.flipped ? 'is-flipped' : ''}">
+            <div id="fc-card-inner" class="flip-card-inner min-h-[256px] sm:min-h-[345px] ${fcState.flipped ? 'is-flipped' : ''}">
               <!-- Front -->
-              <div data-action="fc-flip" class="flip-face relative ui-card px-4 sm:px-8 pt-8 pb-8 sm:pt-11 sm:pb-11 flex flex-col items-center justify-center text-center cursor-pointer">
+              <div data-action="fc-flip" class="flip-face relative ui-card px-4 sm:px-8 pt-9 pb-9 sm:pt-11 sm:pb-11 flex flex-col items-center justify-center text-center cursor-pointer">
                 <div class="absolute top-3 left-3.5 sm:top-3.5 sm:left-4 flex items-center gap-1.5">
                   <span class="text-xs font-extrabold text-ink dark:text-white">HSK ${word.level}</span>
                   ${isWordDueIntraday(p) ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200">Ôn trong ngày</span>` : ''}
@@ -3269,19 +3281,19 @@
               </div>
 
               <!-- Back -->
-              <div class="flip-face flip-back relative ui-card border-jade-600/40 dark:border-jade-500/40 px-4 sm:px-8 py-3 sm:py-7 flex flex-col items-center justify-center text-center">
-                <div class="font-serif-hanzi text-4xl sm:text-6xl font-bold text-ink dark:text-white leading-tight">${escapeHTML(word.hanzi)}</div>
+              <div class="flip-face flip-back relative ui-card border-jade-600/40 dark:border-jade-500/40 px-4 sm:px-8 py-3.5 sm:py-7 flex flex-col items-center justify-center text-center">
+                <div class="font-serif-hanzi text-5xl sm:text-6xl font-bold text-ink dark:text-white leading-tight">${escapeHTML(word.hanzi)}</div>
                 <div class="mt-1 sm:mt-2 flex flex-wrap items-center justify-center gap-1.5 text-xs">
-                  <span class="text-base sm:text-xl font-bold text-cinnabar-600 dark:text-cinnabar-400">${escapeHTML(word.pinyin)}</span>
+                  <span class="text-lg sm:text-xl font-bold text-cinnabar-600 dark:text-cinnabar-400">${escapeHTML(word.pinyin)}</span>
                   <button type="button" data-speak="${escapeHTML(word.hanzi)}" class="p-1 sm:p-1.5 rounded-full ui-btn-secondary"><i data-lucide="volume-2" class="w-3.5 h-3.5 text-cinnabar-600 dark:text-cinnabar-400"></i></button>
-                  <span class="text-ink-muted">· HV: <b class="text-jade-700 dark:text-jade-400">${escapeHTML(word.hanviet)}</b> · ${escapeHTML(word.pos)}</span>
+                  <span class="text-ink-muted">· Hán Việt: <b class="text-jade-700 dark:text-jade-400">${escapeHTML(word.hanviet)}</b> · ${escapeHTML(word.pos)}</span>
                 </div>
-                <div class="text-base sm:text-xl font-extrabold text-ink dark:text-white mt-1 sm:mt-1.5 line-clamp-2">${escapeHTML(formatCompactGloss(word.meaning, 96))}</div>
+                <div class="text-base sm:text-xl font-extrabold text-ink dark:text-white mt-1.5 leading-snug line-clamp-3">${escapeHTML(formatCompactGloss(word.meaning, 140))}</div>
                 ${word.example ? `
-                  <div class="mt-2 sm:mt-3.5 w-full max-w-md p-2 sm:p-3 ui-subbox text-left text-[11px] sm:text-xs">
-                    <div class="font-hanzi text-xs sm:text-sm font-medium text-ink dark:text-white truncate sm:whitespace-normal">${escapeHTML(word.example)}</div>
-                    <div class="text-jade-700 dark:text-jade-400 mt-0.5 truncate sm:whitespace-normal">${escapeHTML(word.examplePinyin)}</div>
-                    <div class="text-ink-muted dark:text-slate-400 mt-0.5 truncate sm:whitespace-normal">${escapeHTML(word.exampleMeaning)}</div>
+                  <div class="mt-2.5 sm:mt-3.5 w-full max-w-md p-2.5 sm:p-3 ui-subbox text-left text-xs">
+                    <div class="font-hanzi text-xs sm:text-sm font-medium text-ink dark:text-white leading-snug">${escapeHTML(word.example)}</div>
+                    <div class="text-jade-700 dark:text-jade-400 mt-0.5 leading-snug">${escapeHTML(word.examplePinyin)}</div>
+                    <div class="text-ink-muted dark:text-slate-400 mt-0.5 leading-snug">${escapeHTML(word.exampleMeaning)}</div>
                   </div>
                 ` : ''}
               </div>
@@ -3304,8 +3316,10 @@
           <div class="flex items-center justify-between gap-2 mb-1.5 sm:mb-2.5">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
-                <h1 class="text-base sm:text-2xl font-extrabold text-ink dark:text-white truncate">Flashcard SRS</h1>
-                <span class="sm:hidden shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-jade-50 dark:bg-jade-900/40 text-jade-700 dark:text-jade-300 border border-jade-200 dark:border-jade-800 truncate max-w-[125px]">${activeScopeLabel.split(' (')[0]} · ${fcState.level === 'all' ? 'HSK 1-4' : 'HSK ' + fcState.level}</span>
+                <h1 class="hidden sm:block text-2xl font-extrabold text-ink dark:text-white truncate">Flashcard SRS</h1>
+                <span class="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-jade-50 dark:bg-jade-900/40 text-jade-700 dark:text-jade-300 border border-jade-200 dark:border-jade-800 max-w-full truncate">
+                  <span class="truncate">${activeScopeLabel.split(' (')[0]} · ${fcState.level === 'all' ? 'HSK 1-4' : 'HSK ' + fcState.level}</span>
+                </span>
               </div>
               <p class="text-xs text-ink-muted hidden sm:block">Lặp lại ngắt quãng thông minh · Tự động ưu tiên từ khó và sắp quên · ${activeModeLabel}</p>
             </div>
@@ -3316,7 +3330,7 @@
                   : 'ui-btn-secondary text-ink-muted'
               }">
                 <i data-lucide="${state.settings.autoSpeak !== false ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5"></i>
-                <span class="hidden xs:inline sm:inline">Tự đọc</span>
+                <span>Tự đọc</span>
               </button>
               <button type="button" data-action="toggle-fc-filters" class="sm:hidden px-2.5 py-1 rounded-full ui-btn-secondary text-xs font-semibold flex items-center gap-1">
                 <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-cinnabar-600 dark:text-cinnabar-400"></i>
@@ -4652,25 +4666,25 @@
         if (q.type === 'zh-to-vi') {
           promptHTML = `
             <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1">Chọn nghĩa tiếng Việt đúng</div>
-            <div class="font-serif-hanzi text-4xl sm:text-6xl font-bold text-ink dark:text-white my-1 sm:my-2">${escapeHTML(q.word.hanzi)}</div>
+            <div class="font-serif-hanzi text-5xl sm:text-6xl font-bold text-ink dark:text-white my-1.5 sm:my-2">${escapeHTML(q.word.hanzi)}</div>
             <button type="button" data-speak="${escapeHTML(q.word.hanzi)}" class="mt-0.5 px-3 py-1 rounded-full ui-btn-secondary text-xs font-semibold inline-flex items-center gap-1"><i data-lucide="volume-2" class="w-3.5 h-3.5 text-cinnabar-600"></i> Nghe</button>
           `;
         } else if (q.type === 'vi-to-zh') {
           promptHTML = `
             <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1">Chọn chữ Hán đúng</div>
-            <div class="text-xl sm:text-3xl font-extrabold text-ink dark:text-white my-1.5 sm:my-3 line-clamp-2">${escapeHTML(formatCompactGloss(q.word.meaning, 84))}</div>
+            <div class="text-xl sm:text-3xl font-extrabold text-ink dark:text-white my-1.5 sm:my-3 line-clamp-3 leading-snug">${escapeHTML(formatCompactGloss(q.word.meaning, 118))}</div>
             <div class="text-xs text-ink-muted">Hán Việt: ${escapeHTML(q.word.hanviet)} · ${escapeHTML(q.word.pos)}</div>
           `;
         } else if (q.type === 'zh-to-py') {
           promptHTML = `
             <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1">Chọn phiên âm Pinyin đúng</div>
-            <div class="font-serif-hanzi text-4xl sm:text-6xl font-bold text-ink dark:text-white my-1 sm:my-2">${escapeHTML(q.word.hanzi)}</div>
-            <div class="text-xs sm:text-sm text-ink-muted line-clamp-2">${escapeHTML(formatCompactGloss(q.word.meaning, 68))}</div>
+            <div class="font-serif-hanzi text-5xl sm:text-6xl font-bold text-ink dark:text-white my-1.5 sm:my-2">${escapeHTML(q.word.hanzi)}</div>
+            <div class="text-xs sm:text-sm text-ink-muted line-clamp-3">${escapeHTML(formatCompactGloss(q.word.meaning, 108))}</div>
           `;
         } else if (q.type === 'listen-choice') {
           promptHTML = `
             <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Nghe phát âm và chọn từ đúng</div>
-            <button type="button" data-speak="${escapeHTML(q.word.hanzi)}" class="w-[52px] h-[52px] sm:w-16 sm:h-16 rounded-full ui-btn-primary shadow-md inline-flex items-center justify-center">
+            <button type="button" data-speak="${escapeHTML(q.word.hanzi)}" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full ui-btn-primary shadow-md inline-flex items-center justify-center">
               <i data-lucide="volume-2" class="w-6 h-6 sm:w-7 sm:h-7"></i>
             </button>
             <div class="text-[11px] sm:text-xs text-ink-muted mt-1.5">Chạm loa hoặc phím R để nghe lại</div>
@@ -4682,11 +4696,11 @@
           <div class="text-center py-1 sm:py-3 mb-2.5 sm:mb-4">${promptHTML}</div>
           <div class="grid ${isShortOptionGrid ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'} gap-2 sm:gap-2.5">
             ${q.options.map((opt, idx) => {
-              let label = formatCompactGloss(opt.meaning, 58);
+              let label = formatCompactGloss(opt.meaning, 84);
               let extraCls = '';
               if (q.type === 'vi-to-zh') { label = opt.hanzi; extraCls = 'font-hanzi text-2xl'; }
               else if (q.type === 'zh-to-py') { label = opt.pinyin; extraCls = 'text-base sm:text-lg'; }
-              else if (q.type === 'listen-choice') { label = `${opt.hanzi} — ${formatCompactGloss(opt.meaning, 46)}`; }
+              else if (q.type === 'listen-choice') { label = `${opt.hanzi} — ${formatCompactGloss(opt.meaning, 78)}`; }
 
               let stateCls = 'bg-paper-subtle hover:bg-paper-warm dark:bg-ink-elevated dark:hover:bg-slate-700 border-paper-line dark:border-ink-border text-ink dark:text-white';
               if (fb) {
@@ -4695,9 +4709,9 @@
                 else stateCls = 'opacity-45 bg-paper-subtle dark:bg-ink-elevated border-paper-line dark:border-ink-border';
               }
               return `
-                <button type="button" data-quiz-choice="${escapeHTML(opt.id)}" data-quiz-idx="${idx}" ${fb ? 'disabled' : ''} class="relative min-h-[46px] sm:min-h-[52px] px-3 py-2 sm:p-3.5 rounded-2xl border font-bold text-sm transition text-center flex items-center justify-center ${stateCls} ${extraCls}">
+                <button type="button" data-quiz-choice="${escapeHTML(opt.id)}" data-quiz-idx="${idx}" ${fb ? 'disabled' : ''} class="relative min-h-[48px] sm:min-h-[54px] px-3 py-2.5 sm:p-3.5 rounded-2xl border font-bold text-sm transition text-center flex items-center justify-center ${stateCls} ${extraCls}">
                   <span class="hidden sm:inline-block absolute top-2 left-2.5 text-[10px] font-bold text-ink-muted">[${idx + 1}]</span>
-                  <span class="line-clamp-2 leading-snug">${escapeHTML(label)}</span>
+                  <span class="line-clamp-3 leading-snug">${escapeHTML(label)}</span>
                 </button>
               `;
             }).join('')}
@@ -4736,7 +4750,7 @@
             <div class="font-hanzi text-xl sm:text-3xl font-bold text-ink dark:text-white leading-snug sm:leading-relaxed">
               ${escapeHTML(parts.before)}${slotHTML}${escapeHTML(parts.after)}
             </div>
-            <div class="mt-1.5 sm:mt-2.5 text-xs sm:text-base font-medium text-ink-muted dark:text-slate-400 line-clamp-2">
+            <div class="mt-1.5 sm:mt-2.5 text-xs sm:text-base font-medium text-ink-muted dark:text-slate-400">
               "${escapeHTML(q.word.exampleMeaning)}"
             </div>
 
@@ -4744,7 +4758,7 @@
               <div class="mt-2 sm:mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                 ${quizState.showHintPos
                   ? `<span class="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-jade-50 dark:bg-jade-900/40 border border-jade-200 dark:border-jade-800 text-jade-700 dark:text-jade-300 text-[11px] sm:text-xs font-semibold">Loại từ: ${escapeHTML(q.word.pos)} · Hán Việt: ${escapeHTML(q.word.hanviet)}</span>`
-                  : `<button type="button" data-action="quiz-toggle-pos-hint" class="px-2.5 py-1 sm:px-3 rounded-full ui-btn-secondary text-[11px] sm:text-xs font-semibold">💡 Gợi ý loại từ & HV</button>`}
+                  : `<button type="button" data-action="quiz-toggle-pos-hint" class="px-2.5 py-1 sm:px-3 rounded-full ui-btn-secondary text-[11px] sm:text-xs font-semibold">💡 Gợi ý loại từ & Hán Việt</button>`}
                 ${maskedPy ? (quizState.showHintPinyin
                   ? `<span class="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[11px] sm:text-xs font-semibold">${escapeHTML(maskedPy)}</span>`
                   : `<button type="button" data-action="quiz-toggle-hint" class="px-2.5 py-1 sm:px-3 rounded-full ui-btn-secondary text-[11px] sm:text-xs font-semibold">🔤 Hiện Pinyin câu</button>`) : ''}
@@ -4762,10 +4776,10 @@
                   else stateCls = 'opacity-50 bg-paper-subtle dark:bg-ink-elevated border-paper-line dark:border-ink-border';
                 }
                 return `
-                  <button type="button" data-quiz-choice="${escapeHTML(opt.id)}" data-quiz-idx="${idx}" ${fb ? 'disabled' : ''} class="relative min-h-[48px] sm:min-h-[56px] p-2 sm:p-3 rounded-2xl border transition text-center flex flex-col items-center justify-center ${stateCls}">
+                  <button type="button" data-quiz-choice="${escapeHTML(opt.id)}" data-quiz-idx="${idx}" ${fb ? 'disabled' : ''} class="relative min-h-[52px] sm:min-h-[56px] p-2.5 sm:p-3 rounded-2xl border transition text-center flex flex-col items-center justify-center ${stateCls}">
                     <span class="hidden sm:inline-block absolute top-2 left-2.5 text-[10px] font-bold text-ink-muted">[${idx + 1}]</span>
                     <span class="font-hanzi text-xl sm:text-2xl font-bold">${escapeHTML(opt.hanzi)}</span>
-                    ${fb ? `<span class="text-[10px] sm:text-[11px] font-medium opacity-85 mt-0.5 line-clamp-1">${escapeHTML(opt.pinyin)} · ${escapeHTML(formatCompactGloss(opt.meaning, 24))}</span>` : ''}
+                    ${fb ? `<span class="text-[11px] font-medium opacity-85 mt-0.5 line-clamp-2 leading-tight">${escapeHTML(opt.pinyin)} · ${escapeHTML(formatCompactGloss(opt.meaning, 34))}</span>` : ''}
                   </button>
                 `;
               }).join('')}
@@ -4785,10 +4799,10 @@
           </div>
           <div class="text-center py-1.5 sm:py-3">
             ${isZh ? `
-              <button type="button" data-speak="${escapeHTML(q.word.hanzi)}" class="w-[52px] h-[52px] sm:w-16 sm:h-16 rounded-full ui-btn-primary shadow-md inline-flex items-center justify-center mb-2">
+              <button type="button" data-speak="${escapeHTML(q.word.hanzi)}" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full ui-btn-primary shadow-md inline-flex items-center justify-center mb-2">
                 <i data-lucide="volume-2" class="w-6 h-6 sm:w-7 sm:h-7"></i>
               </button>
-              <div class="text-xs sm:text-sm text-ink-muted dark:text-slate-400 line-clamp-2">Nghĩa: <b class="text-ink dark:text-white">${escapeHTML(formatCompactGloss(q.word.meaning, 78))}</b></div>
+              <div class="text-xs sm:text-sm text-ink-muted dark:text-slate-400 line-clamp-3">Nghĩa: <b class="text-ink dark:text-white">${escapeHTML(formatCompactGloss(q.word.meaning, 112))}</b></div>
               <div class="mt-1.5">
                 ${quizState.showHintPinyin
                   ? `<span class="inline-block px-3 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-xs font-semibold">Gợi ý Pinyin: ${escapeHTML(q.word.pinyin)}</span>`
@@ -4796,7 +4810,7 @@
               </div>
             ` : `
               <div class="font-serif-hanzi text-5xl sm:text-6xl font-bold text-ink dark:text-white my-1 sm:my-2">${escapeHTML(q.word.hanzi)}</div>
-              <div class="text-xs sm:text-sm font-medium text-ink dark:text-slate-100 line-clamp-2">${escapeHTML(formatCompactGloss(q.word.meaning, 78))}</div>
+              <div class="text-xs sm:text-sm font-medium text-ink dark:text-slate-100 line-clamp-3">${escapeHTML(formatCompactGloss(q.word.meaning, 112))}</div>
               <div class="hidden sm:block text-[11px] text-ink-muted mt-1">Hỗ trợ có dấu (nǐ hǎo), không dấu (nihao), thanh số (ni3hao3) & chữ v thay ü</div>
             `}
           </div>
@@ -4888,9 +4902,9 @@
                   cls = pal.box;
                 }
                 return `
-                  <button type="button" data-match-right="${escapeHTML(w.id)}" ${checked ? 'disabled' : ''} class="relative w-full min-h-[50px] sm:min-h-[60px] px-2.5 py-2 sm:py-2.5 rounded-2xl border-2 text-xs sm:text-sm font-semibold transition flex items-center justify-center text-center leading-snug ${cls}">
+                  <button type="button" data-match-right="${escapeHTML(w.id)}" ${checked ? 'disabled' : ''} class="relative w-full min-h-[54px] sm:min-h-[60px] px-2.5 py-2 sm:py-2.5 rounded-2xl border-2 text-xs sm:text-sm font-semibold transition flex items-center justify-center text-center leading-snug ${cls}">
                     ${pal ? `<span class="absolute top-1 left-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${checked && res ? (res.isCorrect ? 'bg-jade-600 text-white' : 'bg-rose-600 text-white') : pal.pill}">${checked && res ? (res.isCorrect ? '✓' : '✗') : pal.badge}</span>` : ''}
-                    <span class="line-clamp-2 ${pal ? 'pl-5 pr-0.5' : ''}">${escapeHTML(formatCompactGloss(w.meaning, 44))}</span>
+                    <span class="line-clamp-3 ${pal ? 'pl-5 pr-0.5' : ''}">${escapeHTML(formatCompactGloss(w.meaning, 68))}</span>
                   </button>
                 `;
               }).join('')}
@@ -4927,8 +4941,8 @@
                           <span class="font-hanzi text-base font-bold text-ink dark:text-white">${escapeHTML(r.word.hanzi)}</span>
                           <span class="font-bold text-cinnabar-600 dark:text-cinnabar-400 ml-1">(${escapeHTML(r.word.pinyin)})</span>
                         </div>
-                        <div class="text-rose-600 dark:text-rose-400 mt-0.5">Bạn nối: "${escapeHTML(r.chosenWord ? formatCompactGloss(r.chosenWord.meaning, 52) : '—')}"</div>
-                        <div class="text-jade-700 dark:text-jade-400 font-bold">Đáp án đúng: "${escapeHTML(formatCompactGloss(r.word.meaning, 58))}"</div>
+                        <div class="text-rose-600 dark:text-rose-400 mt-0.5">Bạn nối: "${escapeHTML(r.chosenWord ? r.chosenWord.meaning : '—')}"</div>
+                        <div class="text-jade-700 dark:text-jade-400 font-bold">Đáp án đúng: "${escapeHTML(r.word.meaning)}"</div>
                       </div>
                       <button type="button" data-speak="${escapeHTML(r.word.hanzi)}" class="p-2 rounded-full ui-btn-secondary shrink-0">
                         <i data-lucide="volume-2" class="w-4 h-4 text-cinnabar-600"></i>
@@ -4948,7 +4962,7 @@
         bodyHTML = `
           <div class="text-center mb-2.5 sm:mb-4">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Sắp xếp thành câu · HSK ${q.word.level}</div>
-            <div class="text-xs sm:text-base font-bold text-ink dark:text-white mt-1 line-clamp-2">"${escapeHTML(q.word.exampleMeaning)}"</div>
+            <div class="text-xs sm:text-base font-bold text-ink dark:text-white mt-1">"${escapeHTML(q.word.exampleMeaning)}"</div>
             <div class="text-[11px] sm:text-xs text-ink-muted mt-0.5">Từ trọng tâm: <b class="font-hanzi text-cinnabar-600 dark:text-cinnabar-400">${escapeHTML(q.word.hanzi)}</b> (${escapeHTML(q.word.pinyin)})</div>
           </div>
 
@@ -4974,7 +4988,7 @@
 
           ${!fb ? `
             <div class="flex flex-wrap justify-center gap-1.5 sm:gap-2">
-              <button type="button" data-action="order-pop" ${selectedTokens.length === 0 ? 'disabled' : ''} class="px-3 py-2 rounded-full ui-btn-secondary text-xs font-semibold disabled:opacity-40">← Xóa</button>
+              <button type="button" data-action="order-pop" ${selectedTokens.length === 0 ? 'disabled' : ''} class="px-3 py-2 rounded-full ui-btn-secondary text-xs font-semibold disabled:opacity-40">← Xóa 1 từ</button>
               <button type="button" data-action="order-clear" ${selectedTokens.length === 0 ? 'disabled' : ''} class="px-3 py-2 rounded-full ui-btn-secondary text-xs font-semibold disabled:opacity-40">Xếp lại</button>
               <button type="button" data-action="order-hint-next" ${allPlaced ? 'disabled' : ''} class="px-3 py-2 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-semibold disabled:opacity-40">💡 Gợi ý</button>
               <button type="button" data-action="order-submit" ${!allPlaced ? 'disabled' : ''} class="px-4 sm:px-6 py-2 rounded-full ui-btn-primary disabled:opacity-40 text-xs font-bold">
@@ -4993,7 +5007,7 @@
           <div class="text-center mb-2 sm:mb-3">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Luyện viết thứ tự nét chữ Hán</div>
             <div class="mt-0.5 flex items-center justify-center gap-2 flex-wrap">
-              <span class="text-base sm:text-xl font-extrabold text-ink dark:text-white line-clamp-1">${escapeHTML(formatCompactGloss(q.word.meaning, 58))}</span>
+              <span class="text-base sm:text-xl font-extrabold text-ink dark:text-white line-clamp-2">${escapeHTML(formatCompactGloss(q.word.meaning, 96))}</span>
               <span class="text-sm sm:text-base font-bold text-cinnabar-600 dark:text-cinnabar-400">${escapeHTML(q.word.pinyin)}</span>
               <button type="button" data-speak="${escapeHTML(q.word.hanzi)}" class="p-1 sm:p-1.5 rounded-full ui-btn-secondary"><i data-lucide="volume-2" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cinnabar-600"></i></button>
             </div>
@@ -5019,19 +5033,19 @@
 
           <div class="flex flex-col items-center">
             ${useHW ? `
-              <div class="relative w-[min(204px,54vw)] h-[min(204px,54vw)] sm:w-[290px] sm:h-[290px] rounded-2xl overflow-hidden border border-paper-line dark:border-ink-border bg-white dark:bg-slate-950 shadow-inner flex items-center justify-center">
+              <div class="relative w-[min(220px,58vw)] h-[min(220px,58vw)] sm:w-[290px] sm:h-[290px] rounded-2xl overflow-hidden border border-paper-line dark:border-ink-border bg-white dark:bg-slate-950 shadow-inner flex items-center justify-center">
                 <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 300 300">
                   <line x1="150" y1="0" x2="150" y2="300" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-width="1.2" stroke-dasharray="5 5" />
                   <line x1="0" y1="150" x2="300" y2="150" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-width="1.2" stroke-dasharray="5 5" />
                   <line x1="0" y1="0" x2="300" y2="300" stroke="currentColor" class="text-slate-200/80 dark:text-slate-800/80" stroke-width="1" stroke-dasharray="5 5" />
                   <line x1="300" y1="0" x2="0" y2="300" stroke="currentColor" class="text-slate-200/80 dark:text-slate-800/80" stroke-width="1" stroke-dasharray="5 5" />
                 </svg>
-                <div id="hanzi-writer-target" class="relative z-10 w-[min(184px,49vw)] h-[min(184px,49vw)] sm:w-[245px] sm:h-[245px]"></div>
+                <div id="hanzi-writer-target" class="relative z-10 w-[min(198px,52vw)] h-[min(198px,52vw)] sm:w-[245px] sm:h-[245px]"></div>
               </div>
-              <div id="hw-status-msg" class="mt-1.5 text-[11px] sm:text-xs font-semibold text-jade-700 dark:text-jade-400 text-center line-clamp-1">Viết theo nét mẫu · Sai 2 lần tự gợi ý nét</div>
+              <div id="hw-status-msg" class="mt-1.5 text-[11px] sm:text-xs font-semibold text-jade-700 dark:text-jade-400 text-center">Viết theo nét mẫu trên ô 米字格 · Sai 2 lần tự gợi ý nét</div>
               <div class="mt-1.5 sm:mt-2.5 flex flex-wrap justify-center gap-1.5 sm:gap-2">
                 <button type="button" data-action="hw-animate" class="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-semibold ui-btn-secondary flex items-center gap-1">
-                  <i data-lucide="play" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cinnabar-600"></i> Xem mẫu
+                  <i data-lucide="play" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cinnabar-600"></i> Xem mẫu nét
                 </button>
                 <button type="button" data-action="hw-quiz-restart" class="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-semibold ui-btn-secondary flex items-center gap-1">
                   <i data-lucide="rotate-ccw" class="w-3 h-3 sm:w-3.5 sm:h-3.5"></i> Viết lại "${escapeHTML(activeChar)}"
@@ -5041,7 +5055,7 @@
                 </button>
               </div>
             ` : `
-              <div class="relative w-[min(204px,54vw)] sm:w-full sm:max-w-[290px] aspect-square rounded-2xl overflow-hidden border border-paper-line dark:border-ink-border bg-white dark:bg-slate-950 shadow-inner">
+              <div class="relative w-[min(220px,58vw)] sm:w-full sm:max-w-[290px] aspect-square rounded-2xl overflow-hidden border border-paper-line dark:border-ink-border bg-white dark:bg-slate-950 shadow-inner">
                 <canvas id="writing-canvas" width="320" height="320" class="w-full h-full block"></canvas>
               </div>
               <div class="mt-1.5 sm:mt-2.5 flex flex-wrap justify-center gap-1.5 sm:gap-2">
@@ -5098,9 +5112,9 @@
                   ${isSentenceMode ? `
                     <div class="font-hanzi text-base sm:text-lg font-bold text-ink dark:text-white">${escapeHTML(fb.word.example)}</div>
                     ${fb.word.examplePinyin ? `<div class="text-xs font-semibold text-jade-700 dark:text-jade-300">${escapeHTML(fb.word.examplePinyin)}</div>` : ''}
-                    <div class="text-xs opacity-90">Từ trọng tâm: <b class="font-hanzi">${escapeHTML(fb.word.hanzi)}</b> (${escapeHTML(fb.word.pinyin)}) — ${escapeHTML(formatCompactGloss(fb.word.meaning, 78))}</div>
+                    <div class="text-xs opacity-90">Từ trọng tâm: <b class="font-hanzi">${escapeHTML(fb.word.hanzi)}</b> (${escapeHTML(fb.word.pinyin)}) — ${escapeHTML(fb.word.meaning)}</div>
                   ` : `
-                    <div class="text-xs mt-0.5">Đáp án: <b class="font-hanzi text-base">${escapeHTML(fb.word.hanzi)}</b> (${escapeHTML(fb.word.pinyin)}) — ${escapeHTML(formatCompactGloss(fb.word.meaning, 78))}</div>
+                    <div class="text-xs mt-0.5">Đáp án: <b class="font-hanzi text-base">${escapeHTML(fb.word.hanzi)}</b> (${escapeHTML(fb.word.pinyin)}) — ${escapeHTML(fb.word.meaning)}</div>
                   `}
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
@@ -5133,13 +5147,13 @@
                 <div class="min-w-0">
                   <div class="font-extrabold flex items-center gap-1.5 flex-wrap">
                     <span>${fb.isCorrect ? '✓ Chính xác!' : '✗ Chưa đúng'}</span>
-                    ${!fb.isCorrect && fb.userAnswer ? `<span class="text-[11px] font-semibold opacity-80 truncate max-w-[165px]">(Bạn làm: ${escapeHTML(fb.userAnswer)})</span>` : ''}
+                    ${!fb.isCorrect && fb.userAnswer ? `<span class="text-[11px] font-semibold opacity-85 line-clamp-1">(Bạn làm: ${escapeHTML(formatCompactGloss(fb.userAnswer, 52))})</span>` : ''}
                   </div>
                   ${isSentenceMode && fb.word.example ? `
-                    <div class="font-hanzi text-sm font-bold text-ink dark:text-white truncate mt-0.5">${escapeHTML(fb.word.example)}</div>
+                    <div class="font-hanzi text-sm font-bold text-ink dark:text-white leading-snug mt-0.5">${escapeHTML(fb.word.example)}</div>
                   ` : ''}
-                  <div class="text-ink dark:text-slate-100 mt-0.5 line-clamp-2">
-                    <b class="font-hanzi text-sm">${escapeHTML(fb.word.hanzi)}</b> (${escapeHTML(fb.word.pinyin)}) — ${escapeHTML(formatCompactGloss(fb.word.meaning, 58))}
+                  <div class="text-ink dark:text-slate-100 mt-0.5 line-clamp-3 leading-snug">
+                    <b class="font-hanzi text-sm">${escapeHTML(fb.word.hanzi)}</b> (${escapeHTML(fb.word.pinyin)}) — ${escapeHTML(formatCompactGloss(fb.word.meaning, 110))}
                   </div>
                 </div>
                 <button type="button" data-speak="${escapeHTML(speakTarget)}" aria-label="Nghe đáp án" class="w-9 h-9 rounded-full ui-btn-secondary flex items-center justify-center shrink-0">
@@ -5174,11 +5188,11 @@
                   : `Kết quả: Đúng ${q.group.length - wrongResults.length}/${q.group.length} · Sai ${wrongResults.length} từ`}
               </div>
               ${wrongResults.length > 0 ? `
-                <div class="max-h-[16dvh] overflow-y-auto space-y-1 pr-1">
+                <div class="max-h-[18dvh] overflow-y-auto space-y-1.5 pr-1">
                   ${wrongResults.map(r => `
                     <div class="px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-ink-card flex items-center justify-between gap-2 text-[11px]">
-                      <div class="min-w-0 truncate text-ink dark:text-slate-100">
-                        <b class="font-hanzi text-sm">${escapeHTML(r.word.hanzi)}</b> (${escapeHTML(r.word.pinyin)}): <span class="font-semibold text-jade-700 dark:text-jade-400">${escapeHTML(formatCompactGloss(r.word.meaning, 42))}</span>
+                      <div class="min-w-0 leading-snug text-ink dark:text-slate-100">
+                        <b class="font-hanzi text-sm">${escapeHTML(r.word.hanzi)}</b> (${escapeHTML(r.word.pinyin)}): <span class="font-semibold text-jade-700 dark:text-jade-400">${escapeHTML(formatCompactGloss(r.word.meaning, 78))}</span>
                       </div>
                       <button type="button" data-speak="${escapeHTML(r.word.hanzi)}" class="p-1 rounded-full ui-btn-secondary shrink-0">
                         <i data-lucide="volume-2" class="w-3.5 h-3.5 text-cinnabar-600"></i>
@@ -5713,8 +5727,8 @@
               <div class="text-cinnabar-600 dark:text-cinnabar-400 font-bold text-base">${escapeHTML(w.pinyin)} <span class="text-ink-muted dark:text-slate-400 text-xs font-semibold">· Hán Việt: ${escapeHTML(w.hanviet || '—')}</span></div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-edit-word="${escapeHTML(w.id)}" title="Chỉnh sửa / Ghi chú" class="px-3 py-2 rounded-full ui-btn-secondary text-xs font-bold flex items-center gap-1"><i data-lucide="pencil" class="w-3.5 h-3.5 text-ink-muted"></i> Sửa</button>
-              <button type="button" data-open-stroke="${escapeHTML(w.id)}" class="px-3 py-2 rounded-full ui-btn-secondary text-xs font-bold flex items-center gap-1"><i data-lucide="pen-tool" class="w-3.5 h-3.5 text-jade-700 dark:text-jade-400"></i> Nét</button>
+              <button type="button" data-edit-word="${escapeHTML(w.id)}" title="Chỉnh sửa / Ghi chú" class="px-2.5 py-2 rounded-full ui-btn-secondary text-xs font-bold flex items-center gap-1"><i data-lucide="pencil" class="w-3.5 h-3.5 text-ink-muted"></i> Sửa</button>
+              <button type="button" data-open-stroke="${escapeHTML(w.id)}" class="px-3 py-2 rounded-full ui-btn-secondary text-xs font-bold flex items-center gap-1"><i data-lucide="pen-tool" class="w-3.5 h-3.5 text-jade-700 dark:text-jade-400"></i> Nét viết</button>
               <button type="button" data-speak="${escapeHTML(w.hanzi)}" class="px-3.5 py-2 rounded-full ui-btn-primary text-xs font-bold flex items-center gap-1"><i data-lucide="volume-2" class="w-4 h-4"></i> Nghe</button>
             </div>
           </div>
