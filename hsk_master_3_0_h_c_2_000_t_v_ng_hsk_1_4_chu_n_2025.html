@@ -1703,9 +1703,9 @@
       pageSize: 20
     };
 
-    // Schedule & Dashboard heatmap calendar state (defaults to current month & today)
+    // Schedule & Dashboard GitHub-style yearly heatmap state
     let scheduleMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    let heatmapMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    let heatmapYear = new Date().getFullYear();
     let heatmapSelectedISO = todayISO();
 
     // Handwriting & Hanzi Writer runtime state
@@ -2133,122 +2133,185 @@
     // =========================================================================
     // 7. VIEW: DASHBOARD (Ink & Cinnabar Editorial Command Center)
     // =========================================================================
+    function buildHeatmapDetailHTML(dISO) {
+      const today = todayISO();
+      const [y, m, d] = (dISO || today).split('-').map(Number);
+      const dt = new Date(y, (m || 1) - 1, d || 1);
+      const dayNamesFull = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+      const dowLabel = dayNamesFull[dt.getDay()] || '';
+      const rec = state.activityLog[dISO] || { learned: 0, reviewed: 0, quizCount: 0 };
+      const total = (rec.learned || 0) + (rec.reviewed || 0) + (rec.quizCount || 0);
+      return `
+        <span class="font-bold text-ink dark:text-white">${dowLabel}, ${formatVNDate(dISO)}${dISO === today ? ' · Hôm nay' : ''}</span>
+        ${total > 0 ? `
+          <span class="text-ink-muted dark:text-slate-300 font-medium">
+            <b class="text-teal-700 dark:text-teal-300">${rec.learned || 0}</b> từ mới ·
+            <b class="text-emerald-700 dark:text-emerald-300">${rec.reviewed || 0}</b> lượt ôn${rec.quizCount ? ` · <b class="text-ink dark:text-white">${rec.quizCount}</b> bài KT` : ''}
+          </span>
+        ` : `<span class="text-ink-muted dark:text-slate-400">Chưa có hoạt động học</span>`}
+      `;
+    }
+
     function buildDashboardHeatmapHTML() {
       const today = todayISO();
-      const now = new Date();
-      const year = heatmapMonth.getFullYear();
-      const month = heatmapMonth.getMonth();
-      const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
-      const daysInMonth = new Date(year, month + 1, 0).getDate();
-      // Vietnam calendar standard: Monday (T2) = 0 ... Sunday (CN) = 6
-      const firstDayOffset = (new Date(year, month, 1).getDay() + 6) % 7;
-      const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+      const currentYear = new Date().getFullYear();
+      const year = heatmapYear;
+      const isCurrentYear = year === currentYear;
+      const yearPrefix = `${year}-`;
 
-      let activeDaysInMonth = 0;
-      let latestActiveInMonth = null;
-      for (let d = 1; d <= daysInMonth; d++) {
-        const dISO = `${monthPrefix}${String(d).padStart(2, '0')}`;
+      // Build full calendar year (01/01/YYYY -> 31/12/YYYY) aligned Mon (0) -> Sun (6) like GitHub
+      const jan1 = new Date(year, 0, 1);
+      const dec31 = new Date(year, 11, 31);
+      const startOffset = (jan1.getDay() + 6) % 7;
+      const daysInYear = Math.round((dec31 - jan1) / 86400000) + 1;
+
+      const slots = [];
+      for (let i = 0; i < startOffset; i++) slots.push(null);
+
+      let activeDaysInYear = 0;
+      let totalActInYear = 0;
+      let latestActiveInYear = null;
+      const monthFirstCol = new Map();
+
+      for (let idx = 0; idx < daysInYear; idx++) {
+        const dt = new Date(year, 0, 1 + idx);
+        const m = dt.getMonth() + 1;
+        const day = dt.getDate();
+        const dISO = `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const colIdx = Math.floor((startOffset + idx) / 7);
+        if (day === 1 && !monthFirstCol.has(m)) {
+          monthFirstCol.set(m, colIdx);
+        }
         const rec = state.activityLog[dISO];
         const act = rec ? ((rec.learned || 0) + (rec.reviewed || 0) + (rec.quizCount || 0)) : 0;
         if (act > 0) {
-          activeDaysInMonth++;
-          latestActiveInMonth = dISO;
+          activeDaysInYear++;
+          totalActInYear += act;
+          latestActiveInYear = dISO;
         }
+        slots.push({ iso: dISO, act, isToday: dISO === today, isFuture: dISO > today });
+      }
+      while (slots.length % 7 !== 0) slots.push(null);
+
+      if (!heatmapSelectedISO || !heatmapSelectedISO.startsWith(yearPrefix)) {
+        heatmapSelectedISO = isCurrentYear ? today : (latestActiveInYear || `${year}-01-01`);
       }
 
-      if (!heatmapSelectedISO || !heatmapSelectedISO.startsWith(monthPrefix)) {
-        heatmapSelectedISO = isCurrentMonth ? today : (latestActiveInMonth || `${monthPrefix}01`);
-      }
+      const numWeeks = slots.length / 7;
+      const colStride = 16; // 13px square + 3px gap
+      const gridWidthPx = numWeeks * colStride - 3;
 
-      const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-      const cells = [];
-      for (let i = 0; i < firstDayOffset; i++) {
-        cells.push('<div class="h-8 sm:h-9"></div>');
-      }
-      for (let day = 1; day <= daysInMonth; day++) {
-        const dISO = `${monthPrefix}${String(day).padStart(2, '0')}`;
-        const rec = state.activityLog[dISO];
-        const totalAct = rec ? ((rec.learned || 0) + (rec.reviewed || 0) + (rec.quizCount || 0)) : 0;
-        const isToday = dISO === today;
-        const isFuture = dISO > today;
-        const isSelected = dISO === heatmapSelectedISO;
+      const monthLabelsHTML = [...monthFirstCol.entries()].map(([m, col]) => `
+        <span style="left:${col * colStride}px" class="absolute top-0 text-[11px] font-medium text-ink-muted dark:text-slate-400 whitespace-nowrap select-none">Th${m}</span>
+      `).join('');
 
-        let toneCls = 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-slate-700/80';
-        if (totalAct >= 30) toneCls = 'bg-jade-700 dark:bg-jade-400 text-white dark:text-slate-950';
-        else if (totalAct >= 15) toneCls = 'bg-jade-500 dark:bg-jade-600 text-white';
-        else if (totalAct >= 5) toneCls = 'bg-jade-300 dark:bg-jade-800 text-emerald-950 dark:text-emerald-100';
-        else if (totalAct >= 1) toneCls = 'bg-jade-100 dark:bg-jade-900/85 text-jade-900 dark:text-jade-200';
+      const cellsHTML = slots.map(slot => {
+        if (!slot) {
+          return '<div class="w-[13px] h-[13px]" aria-hidden="true"></div>';
+        }
+        const isSelected = slot.iso === heatmapSelectedISO;
+        let toneCls = 'bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700';
+        if (slot.act >= 30) toneCls = 'bg-jade-700 dark:bg-jade-400';
+        else if (slot.act >= 15) toneCls = 'bg-jade-500 dark:bg-jade-500';
+        else if (slot.act >= 5) toneCls = 'bg-jade-400 dark:bg-jade-700';
+        else if (slot.act >= 1) toneCls = 'bg-jade-200 dark:bg-jade-900';
 
         const ringCls = isSelected
           ? 'ring-2 ring-teal-600 dark:ring-teal-300 ring-offset-1 ring-offset-white dark:ring-offset-slate-900 z-10'
-          : (isToday ? 'ring-1 ring-teal-500/80 dark:ring-teal-400/80' : '');
+          : (slot.isToday ? 'ring-1 ring-teal-500 dark:ring-teal-400' : 'outline outline-1 -outline-offset-1 outline-black/[0.05] dark:outline-white/[0.06]');
 
-        const dotCls = totalAct >= 15 ? 'bg-white dark:bg-slate-950' : 'bg-teal-600 dark:bg-teal-300';
+        return `<button type="button" data-heatmap-day="${slot.iso}" aria-pressed="${isSelected}" aria-label="${formatVNDate(slot.iso)}: ${slot.act} hoạt động" title="${formatVNDate(slot.iso)}: ${slot.act} hoạt động" class="w-[13px] h-[13px] rounded-[3px] transition-transform hover:scale-110 ${toneCls} ${ringCls} ${slot.isFuture ? 'opacity-50' : ''}"></button>`;
+      }).join('');
 
-        cells.push(`
-          <button type="button" data-heatmap-day="${dISO}" aria-pressed="${isSelected}" aria-label="${formatVNDate(dISO)}: ${totalAct} hoạt động" title="${formatVNDate(dISO)}: ${totalAct} hoạt động" class="relative h-8 sm:h-9 rounded-lg text-xs font-bold tabular-nums flex items-center justify-center transition ${toneCls} ${ringCls} ${isFuture ? 'opacity-40' : ''}">
-            <span>${day}</span>
-            ${isToday ? `<span class="absolute bottom-1 w-1 h-1 rounded-full ${dotCls}"></span>` : ''}
-          </button>
-        `);
-      }
-
-      const selRec = state.activityLog[heatmapSelectedISO] || { learned: 0, reviewed: 0, quizCount: 0 };
-      const selTotal = (selRec.learned || 0) + (selRec.reviewed || 0) + (selRec.quizCount || 0);
+      const weekdayRows = ['T2', '', 'T4', '', 'T6', '', 'CN'];
 
       return `
-        <div>
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div class="flex items-center gap-2 min-w-0">
-              <h2 class="font-bold text-base text-ink dark:text-white">Lịch học</h2>
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-jade-50 dark:bg-jade-900/40 text-jade-700 dark:text-jade-300 tabular-nums">${activeDaysInMonth}/${daysInMonth} ngày</span>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center flex-wrap gap-2 min-w-0">
+            <h2 class="font-bold text-base text-ink dark:text-white">Lịch học năm ${year}</h2>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-jade-50 dark:bg-jade-900/40 text-jade-700 dark:text-jade-300 tabular-nums">${activeDaysInYear} ngày · ${totalActInYear.toLocaleString('vi-VN')} hoạt động</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${!isCurrentYear ? `<button type="button" data-heatmap-year="0" class="px-2.5 py-1 rounded-full ui-btn-secondary text-[11px] font-bold">Năm nay</button>` : ''}
+            <div class="inline-flex items-center gap-0.5 rounded-full bg-paper-warm dark:bg-ink-elevated border border-paper-line dark:border-ink-border p-0.5">
+              <button type="button" data-heatmap-year="-1" aria-label="Năm trước" class="w-7 h-7 rounded-full hover:bg-white dark:hover:bg-slate-700 text-ink-muted hover:text-ink dark:hover:text-white flex items-center justify-center transition">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <span class="px-2 text-xs font-bold text-ink dark:text-white tabular-nums">${year}</span>
+              <button type="button" data-heatmap-year="1" aria-label="Năm sau" class="w-7 h-7 rounded-full hover:bg-white dark:hover:bg-slate-700 text-ink-muted hover:text-ink dark:hover:text-white flex items-center justify-center transition">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              ${!isCurrentMonth ? `<button type="button" data-heatmap-month="0" class="px-2.5 py-1 rounded-full ui-btn-secondary text-[11px] font-bold">Hôm nay</button>` : ''}
-              <div class="inline-flex items-center gap-0.5 rounded-full bg-paper-warm dark:bg-ink-elevated border border-paper-line dark:border-ink-border p-0.5">
-                <button type="button" data-heatmap-month="-1" aria-label="Tháng trước" class="w-7 h-7 rounded-full hover:bg-white dark:hover:bg-slate-700 text-ink-muted hover:text-ink dark:hover:text-white flex items-center justify-center transition">
-                  <i data-lucide="chevron-left" class="w-4 h-4"></i>
-                </button>
-                <span class="px-1.5 text-xs font-bold text-ink dark:text-white tabular-nums whitespace-nowrap">Th${month + 1}/${year}</span>
-                <button type="button" data-heatmap-month="1" aria-label="Tháng sau" class="w-7 h-7 rounded-full hover:bg-white dark:hover:bg-slate-700 text-ink-muted hover:text-ink dark:hover:text-white flex items-center justify-center transition">
-                  <i data-lucide="chevron-right" class="w-4 h-4"></i>
-                </button>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-2">
+          <!-- Fixed Left Weekday Column (T2, T4, T6, CN) -->
+          <div class="shrink-0 pt-5 grid grid-rows-7 gap-[3px] text-[10px] leading-[13px] font-semibold text-ink-muted dark:text-slate-400 text-right w-5 select-none">
+            ${weekdayRows.map(lbl => `<div class="h-[13px]">${lbl}</div>`).join('')}
+          </div>
+
+          <!-- Horizontal Scrollable GitHub Year Grid (fits 100% on Desktop, scrolls smoothly on Mobile) -->
+          <div id="heatmap-scroll-wrap" class="flex-1 min-w-0 overflow-x-auto pb-1.5" style="touch-action: pan-x pan-y;">
+            <div style="width:${gridWidthPx}px">
+              <div class="relative h-4 mb-1">
+                ${monthLabelsHTML}
+              </div>
+              <div id="heatmap-grid" class="grid grid-flow-col grid-rows-7 gap-[3px]">
+                ${cellsHTML}
               </div>
             </div>
           </div>
-
-          <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-ink-muted dark:text-slate-400 mb-1.5">
-            ${weekdays.map(w => `<div>${w}</div>`).join('')}
-          </div>
-          <div class="grid grid-cols-7 gap-1">
-            ${cells.join('')}
-          </div>
         </div>
 
-        <div class="mt-3 pt-2.5 border-t border-paper-line dark:border-ink-border space-y-2">
-          <div id="dashboard-heatmap-detail" class="px-3 py-2 rounded-xl bg-paper-subtle dark:bg-ink-elevated/80 border border-paper-line dark:border-ink-border flex flex-wrap items-center justify-between gap-1.5 text-xs tabular-nums">
-            <span class="font-bold text-ink dark:text-white">${formatVNDate(heatmapSelectedISO)}${heatmapSelectedISO === today ? ' · Hôm nay' : ''}</span>
-            ${selTotal > 0 ? `
-              <span class="text-ink-muted dark:text-slate-300 font-medium">
-                <b class="text-teal-700 dark:text-teal-300">${selRec.learned || 0}</b> từ mới ·
-                <b class="text-emerald-700 dark:text-emerald-300">${selRec.reviewed || 0}</b> lượt ôn${selRec.quizCount ? ` · <b class="text-ink dark:text-white">${selRec.quizCount}</b> bài KT` : ''}
-              </span>
-            ` : `<span class="text-ink-muted dark:text-slate-400">Chưa có hoạt động học</span>`}
+        <div class="mt-2.5 pt-2.5 border-t border-paper-line dark:border-ink-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div id="dashboard-heatmap-detail" class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs tabular-nums">
+            ${buildHeatmapDetailHTML(heatmapSelectedISO)}
           </div>
-          <div class="flex items-center justify-between text-[11px] text-ink-muted dark:text-slate-400">
-            <span>Chạm ngày để xem chi tiết</span>
-            <div class="flex items-center gap-1.5">
-              <span>Ít</span>
-              <span class="w-3 h-3 rounded-[3px] bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700"></span>
-              <span class="w-3 h-3 rounded-[3px] bg-jade-100 dark:bg-jade-900"></span>
-              <span class="w-3 h-3 rounded-[3px] bg-jade-300 dark:bg-jade-800"></span>
-              <span class="w-3 h-3 rounded-[3px] bg-jade-500 dark:bg-jade-600"></span>
-              <span class="w-3 h-3 rounded-[3px] bg-jade-700 dark:bg-jade-400"></span>
-              <span>Nhiều</span>
-            </div>
+          <div class="flex items-center justify-end gap-1.5 text-[11px] text-ink-muted dark:text-slate-400 shrink-0">
+            <span>Ít</span>
+            <span class="w-3 h-3 rounded-[3px] bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700"></span>
+            <span class="w-3 h-3 rounded-[3px] bg-jade-200 dark:bg-jade-900"></span>
+            <span class="w-3 h-3 rounded-[3px] bg-jade-400 dark:bg-jade-700"></span>
+            <span class="w-3 h-3 rounded-[3px] bg-jade-500 dark:bg-jade-500"></span>
+            <span class="w-3 h-3 rounded-[3px] bg-jade-700 dark:bg-jade-400"></span>
+            <span>Nhiều</span>
           </div>
         </div>
       `;
+    }
+
+    function initDashboardHeatmapUI(scrollToSelected = true) {
+      const card = document.getElementById('dashboard-heatmap-card');
+      if (!card) return;
+      if (scrollToSelected) {
+        const scrollNow = () => {
+          const wrap = document.getElementById('heatmap-scroll-wrap');
+          const selBtn = document.querySelector(`#dashboard-heatmap-card [data-heatmap-day="${heatmapSelectedISO}"]`);
+          if (wrap && selBtn && wrap.scrollWidth > wrap.clientWidth) {
+            const relLeft = selBtn.getBoundingClientRect().left - wrap.getBoundingClientRect().left + wrap.scrollLeft;
+            const targetLeft = relLeft - Math.round(wrap.clientWidth * 0.72);
+            wrap.scrollLeft = Math.max(0, Math.min(wrap.scrollWidth - wrap.clientWidth, targetLeft));
+          }
+        };
+        scrollNow();
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(scrollNow);
+        setTimeout(scrollNow, 150);
+      }
+      if (!card._hoverBound) {
+        card._hoverBound = true;
+        card.addEventListener('mouseover', (e) => {
+          const cell = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-heatmap-day]') : null;
+          if (!cell) return;
+          const iso = cell.getAttribute('data-heatmap-day');
+          const detail = document.getElementById('dashboard-heatmap-detail');
+          if (iso && detail) detail.innerHTML = buildHeatmapDetailHTML(iso);
+        });
+        card.addEventListener('mouseleave', () => {
+          const detail = document.getElementById('dashboard-heatmap-detail');
+          if (detail) detail.innerHTML = buildHeatmapDetailHTML(heatmapSelectedISO);
+        });
+      }
     }
 
     function renderDashboard(el) {
@@ -2354,7 +2417,12 @@
             </div>
           </div>
 
-          <!-- HSK 1-4 Progress & Monthly Calendar Heatmap -->
+          <!-- Full-Year GitHub-Style Contribution Heatmap (All 12 months Th1-Th12) -->
+          <div id="dashboard-heatmap-card" class="ui-card p-4 sm:p-5 overflow-hidden">
+            ${buildDashboardHeatmapHTML()}
+          </div>
+
+          <!-- HSK 1-4 Progress + Quick Navigation List -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div class="ui-card p-4 sm:p-5">
               <div class="flex items-center justify-between mb-3.5">
@@ -2366,29 +2434,7 @@
               </div>
             </div>
 
-            <div id="dashboard-heatmap-card" class="ui-card p-4 sm:p-5 flex flex-col justify-between">
-              ${buildDashboardHeatmapHTML()}
-            </div>
-          </div>
-
-          <!-- Activity Chart + Quick Navigation List -->
-          <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
-            <div class="lg:col-span-3 ui-card p-4 sm:p-5">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <h2 class="font-bold text-base text-ink dark:text-white">Biểu đồ hoạt động</h2>
-                <div id="dashboard-chart-mode-bar" class="inline-flex rounded-xl bg-paper-warm dark:bg-ink-elevated p-0.5 text-xs font-semibold border border-paper-line dark:border-ink-border">
-                  <button type="button" data-chart-mode="day" class="px-2.5 py-1 rounded-lg transition ${dashboardChartMode === 'day' ? 'bg-white dark:bg-slate-800 text-ink dark:text-white shadow-sm' : 'text-ink-muted dark:text-slate-400'}">Ngày</button>
-                  <button type="button" data-chart-mode="week" class="px-2.5 py-1 rounded-lg transition ${dashboardChartMode === 'week' ? 'bg-white dark:bg-slate-800 text-ink dark:text-white shadow-sm' : 'text-ink-muted dark:text-slate-400'}">Tuần</button>
-                  <button type="button" data-chart-mode="month" class="px-2.5 py-1 rounded-lg transition ${dashboardChartMode === 'month' ? 'bg-white dark:bg-slate-800 text-ink dark:text-white shadow-sm' : 'text-ink-muted dark:text-slate-400'}">Tháng</button>
-                </div>
-              </div>
-              <div id="dashboard-progress-chart-readout" class="mb-2.5 px-3 py-1.5 rounded-xl bg-paper-subtle dark:bg-ink-elevated/80 border border-paper-line dark:border-ink-border flex flex-wrap items-center justify-between gap-1.5 text-xs tabular-nums"></div>
-              <div class="relative h-52 sm:h-56">
-                <canvas id="dashboard-progress-chart" style="touch-action: pan-y;"></canvas>
-              </div>
-            </div>
-
-            <div class="lg:col-span-2 ui-card divide-y divide-paper-line dark:divide-ink-border overflow-hidden flex flex-col justify-center">
+            <div class="ui-card divide-y divide-paper-line dark:divide-ink-border overflow-hidden flex flex-col justify-center">
               ${quickLinks.map(q => `
                 <button type="button" data-nav="${q.nav}" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-paper-subtle dark:hover:bg-ink-elevated/60 transition">
                   <div class="flex items-center gap-3 min-w-0">
@@ -2405,9 +2451,26 @@
               `).join('')}
             </div>
           </div>
+
+          <!-- Activity Chart (Full Width for Comfortable Mobile & Desktop Inspection) -->
+          <div class="ui-card p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h2 class="font-bold text-base text-ink dark:text-white">Biểu đồ hoạt động</h2>
+              <div id="dashboard-chart-mode-bar" class="inline-flex rounded-xl bg-paper-warm dark:bg-ink-elevated p-0.5 text-xs font-semibold border border-paper-line dark:border-ink-border">
+                <button type="button" data-chart-mode="day" class="px-2.5 py-1 rounded-lg transition ${dashboardChartMode === 'day' ? 'bg-white dark:bg-slate-800 text-ink dark:text-white shadow-sm' : 'text-ink-muted dark:text-slate-400'}">Ngày</button>
+                <button type="button" data-chart-mode="week" class="px-2.5 py-1 rounded-lg transition ${dashboardChartMode === 'week' ? 'bg-white dark:bg-slate-800 text-ink dark:text-white shadow-sm' : 'text-ink-muted dark:text-slate-400'}">Tuần</button>
+                <button type="button" data-chart-mode="month" class="px-2.5 py-1 rounded-lg transition ${dashboardChartMode === 'month' ? 'bg-white dark:bg-slate-800 text-ink dark:text-white shadow-sm' : 'text-ink-muted dark:text-slate-400'}">Tháng</button>
+              </div>
+            </div>
+            <div id="dashboard-progress-chart-readout" class="mb-2.5 px-3 py-1.5 rounded-xl bg-paper-subtle dark:bg-ink-elevated/80 border border-paper-line dark:border-ink-border flex flex-wrap items-center justify-between gap-1.5 text-xs tabular-nums"></div>
+            <div class="relative h-52 sm:h-60">
+              <canvas id="dashboard-progress-chart" style="touch-action: pan-y;"></canvas>
+            </div>
+          </div>
         </div>
       `;
 
+      initDashboardHeatmapUI(true);
       buildProgressChart('dashboard-progress-chart', dashboardChartMode);
     }
 
@@ -6844,33 +6907,43 @@
         return;
       }
 
-      // Dashboard calendar heatmap interactions (in-place update without re-animating chart)
-      const heatMonthDelta = btn.getAttribute('data-heatmap-month');
-      if (heatMonthDelta !== null) {
+      // Dashboard GitHub-style yearly heatmap interactions (in-place update preserving scroll position)
+      const heatYearDelta = btn.getAttribute('data-heatmap-year');
+      if (heatYearDelta !== null) {
         hapticTap(6);
-        const delta = Number(heatMonthDelta);
+        const delta = Number(heatYearDelta);
         if (delta === 0) {
-          const now = new Date();
-          heatmapMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+          heatmapYear = new Date().getFullYear();
           heatmapSelectedISO = todayISO();
         } else {
-          heatmapMonth = new Date(heatmapMonth.getFullYear(), heatmapMonth.getMonth() + delta, 1);
+          heatmapYear += delta;
         }
         const hmCard = document.getElementById('dashboard-heatmap-card');
         if (hmCard) {
           hmCard.innerHTML = buildDashboardHeatmapHTML();
           refreshIcons();
+          initDashboardHeatmapUI(true);
         }
         return;
       }
       const heatDay = btn.getAttribute('data-heatmap-day');
       if (heatDay) {
         hapticTap(6);
+        const prevISO = heatmapSelectedISO;
         heatmapSelectedISO = heatDay;
         const hmCard = document.getElementById('dashboard-heatmap-card');
         if (hmCard) {
-          hmCard.innerHTML = buildDashboardHeatmapHTML();
-          refreshIcons();
+          const prevEl = prevISO ? hmCard.querySelector(`[data-heatmap-day="${prevISO}"]`) : null;
+          if (prevEl) {
+            prevEl.setAttribute('aria-pressed', 'false');
+            prevEl.classList.remove('ring-2', 'ring-teal-600', 'dark:ring-teal-300', 'ring-offset-1', 'ring-offset-white', 'dark:ring-offset-slate-900', 'z-10');
+            if (prevISO === todayISO()) prevEl.classList.add('ring-1', 'ring-teal-500', 'dark:ring-teal-400');
+          }
+          btn.setAttribute('aria-pressed', 'true');
+          btn.classList.remove('ring-1', 'ring-teal-500', 'dark:ring-teal-400');
+          btn.classList.add('ring-2', 'ring-teal-600', 'dark:ring-teal-300', 'ring-offset-1', 'ring-offset-white', 'dark:ring-offset-slate-900', 'z-10');
+          const detail = document.getElementById('dashboard-heatmap-detail');
+          if (detail) detail.innerHTML = buildHeatmapDetailHTML(heatDay);
         }
         return;
       }
